@@ -40,6 +40,33 @@ function verifyAuthToken(token) {
   }
 }
 
+function tokenUsername(token) {
+  if (!verifyAuthToken(token)) throw new Error('Phiên đăng nhập không hợp lệ.');
+  const payload = JSON.parse(Buffer.from(token.split('.')[1], 'base64').toString('utf8'));
+  if (!payload.usr || !Number.isFinite(payload.exp) || payload.exp <= Date.now()) throw new Error('Phiên đăng nhập không hợp lệ hoặc đã hết hạn.');
+  return String(payload.usr).trim().toLowerCase();
+}
+
+function groupNumber(value) {
+  if (value === '' || value === null || value === undefined) return null;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 1 || n > 12) throw new Error('Số tổ phải từ 1 đến 12.');
+  return n;
+}
+
+async function currentActor(token) {
+  const username = tokenUsername(token);
+  const { data, error } = await supabase.from('users').select('username,ho_ten,role,to_so,is_to_truong').ilike('username', username.replace(/[%_\\]/g, '\\$&')).maybeSingle();
+  if (error) throw error;
+  if (!data || String(data.username).trim().toLowerCase() !== username) throw new Error('Không tìm thấy tài khoản.');
+  return data;
+}
+
+function isDisciplineRole(role) {
+  const r = String(role || '').trim().toLowerCase();
+  return r === 'admin' || r === 'lopphokyluat' || r.includes('kỷ luật') || r.includes('trật tự') || r.includes('ky luat') || r.includes('trat tu');
+}
+
 function enforceRole(token, group) {
   const role = verifyAuthToken(token);
   if (!role) throw new Error('CẢNH BÁO BẢO MẬT: Phiên đăng nhập không hợp lệ hoặc đã hết hạn!');
@@ -170,6 +197,8 @@ export async function getInitialData(authToken) {
       password: isAdminUser ? '••••••' : '',
       hoTen: u.ho_ten || '',
       role: u.role || 'STUDENT',
+      toSo: u.to_so ?? null,
+      isToTruong: u.is_to_truong === true,
       gioiTinh: u.gioi_tinh || '',
       ngaySinh: isAdminUser ? (u.ngay_sinh || '') : '',
       soHS: isAdminUser ? (u.so_hs || '') : '',
@@ -222,7 +251,14 @@ export async function getInitialData(authToken) {
     if (r.key === 'TKB_EFFECTIVE_DATE') tkbData.effectiveDate = typeof r.data_json?.date === 'string' ? r.data_json.date : '';
   });
 
-  return { students, tasks, bonusPoints, violations, funds, tkbData, appConfig, adminEmail };
+  let viewer = null;
+  try {
+    const username = tokenUsername(authToken);
+    const row = (uRes.data || []).find(u => String(u.username).trim().toLowerCase() === username);
+    if (row) viewer = { username: row.username, role: row.role, toSo: row.to_so ?? null, isToTruong: row.is_to_truong === true };
+  } catch (e) {}
+  const vpPresets = await getVpPresetsConfig();
+  return { students, tasks, bonusPoints, violations, funds, tkbData, appConfig, adminEmail, viewer, vpPresets: vpPresets && (vpPresets.TRU.length > 1 || vpPresets.CONG.length > 1) ? vpPresets : null };
 }
 
 export async function updateStudentAccount(studentObj, authToken) {
@@ -240,8 +276,35 @@ export async function updateStudentAccount(studentObj, authToken) {
     if (studentObj.password && studentObj.password !== '••••••') {
       updatePayload.password = hashPassword(studentObj.password);
     }
-    const { error } = await supabase.from('users').update(updatePayload).ilike('username', String(studentObj.maHS).trim());
-    if (error) return { success: false, message: error.message };
+    if (Object.prototype.hasOwnProperty.call(studentObj, 'toSo')) {
+      const actor = await currentActor(authToken);
+      if (String(actor.role).toLowerCase() !== 'admin') throw new Error('Yêu cầu quyền Admin.');
+      updatePayload.to_so = groupNumber(studentObj.toSo);
+      updatePayload.is_to_truong = studentObj.isToTruong === true;
+      if (updatePayload.is_to_truong && !updatePayload.to_so) throw new Error('Hãy chọn tổ trước khi bổ nhiệm tổ trưởng.');
+      if (String(updatePayload.role).toLowerCase() === 'admin') throw new Error('Không thể bổ nhiệm Admin tại đây.');
+    }
+    const { data: updated, error } = await supabase.from('users').update(updatePayload).eq('username', String(studentObj.maHS).trim()).not('role', 'ilike', 'admin').select('username');
+    if (!error && !updated?.length) return { success: false, message: 'Không tìm thấy học sinh.' };
+    if (error) return { success: false, message: error.code === '23505' && updatePayload.is_to_truong ? 'Tổ này đã có tổ trưởng. Hãy bỏ chức vụ tổ trưởng cũ trước.' : error.message };
+    return { success: true };
+  } catch (e) { return { success: false, message: e.message }; }
+}
+
+export async function assignStudentGroups(studentIds, toSo, authToken) {
+  try {
+    const actor = await currentActor(authToken);
+    if (String(actor.role).toLowerCase() !== 'admin') throw new Error('Yêu cầu quyền Admin.');
+    const group = groupNumber(toSo);
+    if (!Array.isArray(studentIds) || !studentIds.length || studentIds.length > 200) throw new Error('Danh sách học sinh không hợp lệ.');
+    const ids = [...new Set(studentIds.map(s => String(s).trim()))];
+    const { data: selected, error: readError } = await supabase.from('users').select('username,role,is_to_truong').in('username', ids);
+    if (readError) throw readError;
+    if (selected.length !== ids.length || selected.some(s => String(s.role).toLowerCase() === 'admin')) throw new Error('Danh sách có tài khoản không hợp lệ.');
+    if (selected.some(s => s.is_to_truong)) throw new Error('Hãy bỏ chức danh tổ trưởng trước khi phân tổ lại cho các tổ trưởng.');
+    const { data, error } = await supabase.from('users').update({ to_so: group }).in('username', ids).eq('is_to_truong', false).not('role', 'ilike', 'admin').select('username');
+    if (error) throw error;
+    if (data.length !== ids.length) return { success: false, message: 'Có thay đổi đồng thời. Hãy tải lại danh sách để kiểm tra.' };
     return { success: true };
   } catch (e) { return { success: false, message: e.message }; }
 }
@@ -552,17 +615,60 @@ export async function saveVpPresetsConfig(presetsObj, authToken) {
   } catch (e) { return { success: false, message: e.message }; }
 }
 
+const DEFAULT_GROUP_PRESETS = {
+      TRU: [
+        { name: "Đi học muộn / Trễ tiết", score: -2 },
+        { name: "Không mặc đúng đồng phục / Không đeo phù hiệu", score: -2 },
+        { name: "Sử dụng điện thoại trong giờ học", score: -5 },
+        { name: "Mất trật tự / Làm việc riêng trong lớp", score: -2 },
+        { name: "Không thuộc bài / Không làm bài tập", score: -2 },
+        { name: "Vắng học không phép", score: -10 },
+        { name: "Trực nhật bẩn / Quên trực nhật", score: -5 },
+        { name: "Vứt rác bừa bãi trong lớp", score: -3 },
+        { name: "Khác... (Tự nhập điểm & ghi chú)", score: 0 }
+      ],
+      CONG: [
+        { name: "Nhặt được của rơi trả lại người mất", score: 5 },
+        { name: "Giúp đỡ bạn bè / Tham gia dọn vệ sinh gương mẫu", score: 3 },
+        { name: "Đạt thành tích thi đua / Phong trào Đoàn", score: 10 },
+        { name: "Được giáo viên khen ngợi nề nếp", score: 5 },
+        { name: "Khác... (Tự nhập điểm & ghi chú)", score: 0 }
+      ]
+    };
+
 export async function addBatchViolations(batchObj, authToken) {
   try {
-    enforceRole(authToken, 'KY_LUAT');
+    const actor = await currentActor(authToken);
+    const fullAccess = isDisciplineRole(actor.role);
+    if (!fullAccess && !(actor.is_to_truong === true && actor.to_so)) throw new Error('Không có quyền ghi nhận nề nếp.');
+    if (!Array.isArray(batchObj?.students) || !batchObj.students.length || batchObj.students.length > 200) throw new Error('Danh sách học sinh không hợp lệ.');
+    const ids = [...new Set(batchObj.students.map(s => String(s.maHS).trim()))];
+    const { data: members, error: memberError } = await supabase.from('users').select('username,ho_ten,role,to_so').in('username', ids);
+    if (memberError) throw memberError;
+    if (members.length !== ids.length || members.some(s => String(s.role).toLowerCase() === 'admin')) throw new Error('Danh sách học sinh không hợp lệ.');
+    if (!fullAccess && members.some(s => s.to_so !== actor.to_so)) throw new Error('Tổ trưởng chỉ được ghi nhận học sinh thuộc tổ mình.');
+    const loai = batchObj.loai;
+    const category = String(batchObj.danhMuc || '').trim();
+    let score = Number(batchObj.diem);
+    if (!['TRU', 'CONG'].includes(loai) || !category || !Number.isFinite(score)) throw new Error('Nội dung hoặc số điểm không hợp lệ.');
+    if (!fullAccess) {
+      const { data: configured, error } = await supabase.from('vp_presets').select('loai,ten_muc,diem');
+      if (error) throw error;
+      const presets = configured?.length ? configured.filter(p => p.loai === loai).map(p => ({ name: String(p.ten_muc || '').trim(), score: Number(p.diem) })) : DEFAULT_GROUP_PRESETS[loai];
+      const preset = presets.find(p => p.name === category && !p.name.startsWith('Khác'));
+      if (!preset || !Number.isFinite(preset.score)) throw new Error('Tổ trưởng chỉ được dùng danh mục và điểm đã quy định.');
+      score = preset.score;
+    }
     const today = getVNDateString();
     const now = Date.now();
-    const rows = batchObj.students.map((st, idx) => ({
-      id: 'VP_' + (now + idx), ma_hs: st.maHS, ho_ten: st.hoTen,
-      loai: batchObj.loai, danh_muc: batchObj.danhMuc, diem: batchObj.diem,
-      chi_tiet: batchObj.chiTiet, ngay_tao: today, nguoi_nhap: batchObj.nguoiNhap
+    const rows = members.map((st, idx) => ({
+      id: 'VP_' + now + '_' + crypto.randomBytes(6).toString('hex'), ma_hs: st.username, ho_ten: st.ho_ten,
+      loai, danh_muc: category, diem: score,
+      chi_tiet: String(batchObj.chiTiet || category).trim(), ngay_tao: today,
+      nguoi_nhap: String(actor.ho_ten || actor.username) + ' (' + (fullAccess ? actor.role : 'Tổ trưởng ' + actor.to_so) + ')'
     }));
-    if (rows.length > 0) await supabase.from('vi_pham').insert(rows);
+    const { error } = await supabase.from('vi_pham').insert(rows);
+    if (error) throw error;
     return { success: true };
   } catch (e) { return { success: false, message: e.message }; }
 }
