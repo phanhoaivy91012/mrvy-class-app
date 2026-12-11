@@ -876,7 +876,7 @@ async function reportStats(period, access) {
     supabase.from('users').select('username,role,to_so,is_to_truong,ho_ten').order('username').limit(1000),
     reportRows('diem_cong','id,ma_hs,diem,ngay_tao'),
     reportRows('vi_pham','id,ma_hs,loai,diem,ngay_tao'),
-    reportRows('cong_viec','id,han_chot,ngay_tao,danh_sach_hs'),
+    reportRows('cong_viec','id,tieu_de,han_chot,ngay_tao,danh_sach_hs'),
     access.group === null ? reportRows('quy_lop','id,loai,so_tien,ngay_tao') : Promise.resolve([])
   ]);
   if (users.error) throw users.error;
@@ -892,6 +892,20 @@ async function reportStats(period, access) {
   const timing = Object.fromEntries(timingKeys.map(k=>[k,0]));
   const studentMap = new Map(students.map(u=>[key(u.username),u.ho_ten]));
   const timingByStudent = new Map();
+  const support = new Map();
+  if (access.admin) {
+    for (const u of students) support.set(key(u.username), {id:key(u.username),name:String(u.ho_ten||u.username),group:u.to_so||null,positive:0,deduction:0,violations:0,late:0,overdue:[]});
+    for (const row of b) {
+      const item=support.get(key(row.ma_hs));
+      if (item && Number(row.diem)>0) item.positive++;
+      if (item && Number(row.diem)<0) item.deduction++;
+    }
+    for (const row of v) {
+      const item=support.get(key(row.ma_hs));
+      if (item && row.loai==='CONG') item.positive++;
+      if (item && row.loai==='TRU') item.violations++;
+    }
+  }
   const now = Date.now();
   for (const t of tasks) {
     if (!inPeriod(reportDate(t.han_chot) || t.ngay_tao)) continue;
@@ -906,6 +920,9 @@ async function reportStats(period, access) {
       const studentId = key(a.maHS);
       if (!timingByStudent.has(studentId)) timingByStudent.set(studentId,{ id:studentId,name:String(studentMap.get(studentId)||a.hoTen||a.maHS||''),...Object.fromEntries(timingKeys.map(k=>[k,0])) });
       timingByStudent.get(studentId)[state]++;
+      const item=support.get(studentId);
+      if (item && state==='late') item.late++;
+      if (item && state==='overdue') item.overdue.push({title:String(t.tieu_de||'Nhiệm vụ'),deadline:reportDate(t.han_chot)});
       if (a.done === true) stats.done++;
       if (all[0]?.reqProof || a.reqProof) { stats.proofRequired++; if (a.done === true && String(a.proofUrl || '').trim()) stats.proofAttached++; }
     }
@@ -918,7 +935,8 @@ async function reportStats(period, access) {
   const expected = students.filter(u=> { try { reportAccess(u); return true; } catch { return false; } }).map(u=>({id:key(u.username),name:u.ho_ten,role:reportAccess(u).role}));
   stats.timing = timing;
   const timingStudents = Array.from(timingByStudent.values()).sort((a,b)=>a.name.localeCompare(b.name,'vi'));
-  return {stats, expected, timingStudents};
+  const supportStudents=Array.from(support.values()).filter(u=>u.positive||u.deduction||u.violations||u.late||u.overdue.length).sort((a,b)=>Number(a.group||99)-Number(b.group||99)||a.name.localeCompare(b.name,'vi'));
+  return {stats, expected, timingStudents, supportStudents};
 }
 
 export async function getHomeroomReport(kind, start, authToken) {
@@ -927,9 +945,16 @@ export async function getHomeroomReport(kind, start, authToken) {
     const author = tokenUsername(authToken);
     let query = supabase.from('mrvy_bao_cao_chu_nhiem').select('*').eq('period_kind',kind).eq('period_start',period.start).order('author_name');
     if (!access.admin) query = query.eq('author_id',author);
-    const [{data,error}, totals] = await Promise.all([query,reportStats(period,access)]);
+    const prevDay = new Date(period.start+'T00:00:00Z');
+    prevDay.setUTCDate(prevDay.getUTCDate()-1);
+    const previous = reportPeriod(kind,prevDay.toISOString().slice(0,10));
+    let previousQuery = supabase.from('mrvy_bao_cao_chu_nhiem').select('author_name,author_role,plan').eq('period_kind',kind).eq('period_start',previous.start).eq('status','approved').order('author_name');
+    if (!access.admin) previousQuery = previousQuery.eq('author_id',author);
+    const [{data,error}, totals, prior] = await Promise.all([query,reportStats(period,access),previousQuery]);
     if (error) throw error;
-    return {success:true, period, access, author, reports:data||[], stats:totals.stats, timingStudents:totals.timingStudents, expected:access.admin ? totals.expected : []};
+    if (prior.error) throw prior.error;
+    const previousPlans=(prior.data||[]).filter(r=>String(r.plan||'').trim());
+    return {success:true, period, access, author, reports:data||[], stats:totals.stats, timingStudents:totals.timingStudents, supportStudents:access.admin?totals.supportStudents:[], previous, previousPlans, expected:access.admin ? totals.expected : []};
   } catch(e) { return {success:false,message:e.message}; }
 }
 
