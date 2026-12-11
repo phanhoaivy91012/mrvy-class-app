@@ -195,18 +195,24 @@ const RAW_BODY_HTML = `
                 <h3 class="font-extrabold text-base sm:text-lg text-slate-800 flex items-center gap-2">
                   <i class="fa-solid fa-users-gear text-blue-600"></i> Quản Lý Thông Tin & Phân Quyền Học Sinh
                 </h3>
-                <p class="text-xs text-slate-400">Sửa thông tin, số điện thoại, đổi mật khẩu và phân quyền cán sự</p>
+                <p class="text-xs text-slate-400">Sửa thông tin, phân tổ và phân quyền cán sự</p>
               </div>
               <div class="flex items-center gap-2">
                 <input type="text" id="searchStudentInput" onkeyup="filterStudentTable()" placeholder="🔍 Tìm kiếm học sinh..." class="p-2 border rounded-xl text-xs bg-slate-50 outline-none w-56">
               </div>
             </div>
 
+            <div class="flex flex-wrap items-center gap-2 text-xs">
+              <select id="groupFilter" onchange="filterStudentTable()" class="p-2 border rounded-xl bg-slate-50"><option value="all">Tất cả tổ</option><option value="">Chưa phân tổ</option><option value="1">Tổ 1</option><option value="2">Tổ 2</option><option value="3">Tổ 3</option><option value="4">Tổ 4</option><option value="5">Tổ 5</option><option value="6">Tổ 6</option><option value="7">Tổ 7</option><option value="8">Tổ 8</option><option value="9">Tổ 9</option><option value="10">Tổ 10</option><option value="11">Tổ 11</option><option value="12">Tổ 12</option></select>
+              <select id="groupAssignValue" class="p-2 border rounded-xl bg-slate-50"><option value="">Chưa phân tổ</option><option value="1">Tổ 1</option><option value="2">Tổ 2</option><option value="3">Tổ 3</option><option value="4">Tổ 4</option><option value="5">Tổ 5</option><option value="6">Tổ 6</option><option value="7">Tổ 7</option><option value="8">Tổ 8</option><option value="9">Tổ 9</option><option value="10">Tổ 10</option><option value="11">Tổ 11</option><option value="12">Tổ 12</option></select>
+              <button id="btnAssignGroups" onclick="assignSelectedGroups()" class="bg-blue-600 text-white font-bold px-3 py-2 rounded-xl">Phân tổ cho HS đã chọn</button>
+              <span id="groupSummary" class="text-slate-500"></span>
+            </div>
             <div class="overflow-x-auto">
               <table class="min-w-full divide-y divide-slate-200 text-xs text-left">
                 <thead class="bg-[#19376D] text-white font-bold uppercase text-[11px]">
                   <tr>
-                    <th class="p-3 text-center w-10">STT</th>
+                    <th class="p-3 text-center w-10"><input type="checkbox" id="groupSelectAll" onchange="selectGroupStudents(this.checked)" title="Chọn học sinh đang hiển thị"> STT</th>
                     <th class="p-3">Mã HS</th>
                     <th class="p-3">Mật Khẩu</th>
                     <th class="p-3">Họ và Tên</th>
@@ -215,6 +221,7 @@ const RAW_BODY_HTML = `
                     <th class="p-3 text-center">Số HS</th>
                     <th class="p-3 text-center">Số PH</th>
                     <th class="p-3">Email Học Sinh</th>
+                    <th class="p-3 text-center">Tổ</th>
                     <th class="p-3 text-center">Chức Vụ</th>
                     <th class="p-3 text-center w-24">Thao Tác</th>
                   </tr>
@@ -729,7 +736,7 @@ const RAW_BODY_HTML = `
           <div>
             <div class="flex items-center justify-between mb-1">
               <label class="block font-bold text-slate-600 uppercase">Danh mục nề nếp *</label>
-              <button type="button" onclick="openVpConfigModal()" class="text-xs text-amber-600 hover:text-amber-700 font-bold flex items-center gap-1">
+              <button type="button" id="btnVpConfigInModal" onclick="openVpConfigModal()" class="text-xs text-amber-600 hover:text-amber-700 font-bold flex items-center gap-1">
                 <i class="fa-solid fa-gear"></i> Quản lý
               </button>
             </div>
@@ -757,7 +764,7 @@ const RAW_BODY_HTML = `
         <div>
           <div class="flex justify-between items-center mb-1">
             <label class="block font-bold text-slate-600 uppercase">Chọn những học sinh *</label>
-            <button type="button" onclick="toggleSelectAllVpStudents()" class="text-blue-600 font-bold hover:underline">Chọn cả lớp</button>
+            <button type="button" id="btnSelectAllVp" onclick="toggleSelectAllVpStudents()" class="text-blue-600 font-bold hover:underline">Chọn cả lớp</button>
           </div>
           <div id="vpStudentCheckList" class="border rounded-2xl p-2.5 max-h-40 overflow-y-auto grid grid-cols-2 gap-1.5 bg-slate-50 text-xs"></div>
         </div>
@@ -968,6 +975,10 @@ const RAW_BODY_HTML = `
             <option value="LopPhoKyLuat">Lớp Phó Kỷ Luật / Trật Tự</option>
             <option value="ThuQuy">Thủ Quỹ</option>
           </select>
+        </div>
+        <div class="grid grid-cols-2 gap-3 items-end">
+          <div><label class="block font-bold text-slate-600 mb-1">Tổ</label><select id="edStudentGroup" class="w-full p-2.5 border rounded-xl"><option value="">Chưa phân tổ</option><option value="1">Tổ 1</option><option value="2">Tổ 2</option><option value="3">Tổ 3</option><option value="4">Tổ 4</option><option value="5">Tổ 5</option><option value="6">Tổ 6</option><option value="7">Tổ 7</option><option value="8">Tổ 8</option><option value="9">Tổ 9</option><option value="10">Tổ 10</option><option value="11">Tổ 11</option><option value="12">Tổ 12</option></select></div>
+          <label class="flex items-center gap-2 p-2.5 border rounded-xl bg-emerald-50 font-bold"><input type="checkbox" id="edStudentGroupLeader"> Tổ trưởng (kiêm nhiệm)</label>
         </div>
       </div>
       <div class="pt-4 border-t flex justify-end gap-2 mt-4">
@@ -1218,6 +1229,18 @@ export default function FullAppPage() {
     // 2. Toàn bộ biến trạng thái & logic từ Index.html gốc
     function getAuthToken() { return localStorage.getItem('authToken') || sessionStorage.getItem('authToken') || ''; }
     let currentUser = null;
+    let groupViewer = null;
+    function groupScope() {
+      const r = String(groupViewer?.role || '').toLowerCase();
+      const full = r === 'admin' || r === 'lopphokyluat' || r.includes('kỷ luật') || r.includes('trật tự') || r.includes('ky luat') || r.includes('trat tu');
+      return !full && groupViewer?.isToTruong === true && groupViewer.toSo ? Number(groupViewer.toSo) : null;
+    }
+    function updateGroupRoleDisplay() {
+      if (!currentUser) return;
+      const base = currentUser.role || 'STUDENT';
+      const label = groupViewer?.isToTruong ? (base.toLowerCase() === 'student' ? '' : base + ' · ') + 'Tổ trưởng ' + groupViewer.toSo : base;
+      ['userRoleBadge', 'userRoleBadgeMobile'].forEach(id => { const el = document.getElementById(id); if (el) el.innerText = label; });
+    }
     let appData = {
       students: [], tasks: [], bonusPoints: [], violations: [], funds: [],
       tkbData: { grid: [], notes: { truong: [], nha: [] }, effectiveDate: '' },
@@ -1233,7 +1256,7 @@ export default function FullAppPage() {
     let isAllBonusSelected = false;
     let isAllVpSelected = false;
 
-    let VP_PRESETS = {
+    const DEFAULT_VP_PRESETS = {
       TRU: [
         { name: "Đi học muộn / Trễ tiết", score: -2 },
         { name: "Không mặc đúng đồng phục / Không đeo phù hiệu", score: -2 },
@@ -1253,6 +1276,8 @@ export default function FullAppPage() {
         { name: "Khác... (Tự nhập điểm & ghi chú)", score: 0 }
       ]
     };
+
+    let VP_PRESETS = structuredClone(DEFAULT_VP_PRESETS);
 
     const subjectColorPalette = [
       { bg: '#dbeafe', text: '#1d4ed8', border: '#93c5fd' }, // 1. Xanh dương đậm (Toán)
@@ -1325,6 +1350,7 @@ export default function FullAppPage() {
       localStorage.setItem('savedUser', JSON.stringify(user));
       sessionStorage.setItem('authToken', token);
       currentUser = user;
+      groupViewer = null;
 
       document.getElementById('loginSection').classList.add('hidden');
       document.getElementById('dashboardSection').classList.remove('hidden');
@@ -1364,8 +1390,14 @@ export default function FullAppPage() {
     window.handleLogout = function() {
       localStorage.removeItem('authToken');
       localStorage.removeItem('savedUser');
+      if (currentUser) localStorage.removeItem('mrvy_fastCache:' + currentUser.username);
       sessionStorage.removeItem('authToken');
       currentUser = null;
+      groupViewer = null;
+      appData = { students: [], tasks: [], bonusPoints: [], violations: [], funds: [], tkbData: { grid: [], notes: { truong: [], nha: [] }, effectiveDate: '' }, appConfig: {} };
+      localStorage.removeItem('mrvy_fastCache');
+      window.switchTab('tkb');
+      document.querySelectorAll('.tab-content tbody, #taskList, #fundCollectionList').forEach(el => { el.innerHTML = ''; });
       document.getElementById('dashboardSection').classList.add('hidden');
       document.getElementById('loginSection').classList.remove('hidden');
       document.getElementById('loginPassword').value = '';
@@ -1391,10 +1423,14 @@ export default function FullAppPage() {
       const btnTask = document.getElementById('btnAddTask');
       if (btnTask) btnTask.classList.toggle('hidden', !(isAdmin || isLopTruong || isBiThu));
 
-      ['btnAddViolation', 'btnConfigVp'].forEach(id => {
+      const fullVp = isAdmin || isKyLuat;
+      const addVp = document.getElementById('btnAddViolation');
+      if (addVp) addVp.classList.toggle('hidden', !(fullVp || groupScope()));
+      ['btnConfigVp', 'btnVpConfigInModal'].forEach(id => {
         const el = document.getElementById(id);
-        if (el) el.classList.toggle('hidden', !(isAdmin || isKyLuat));
+        if (el) el.classList.toggle('hidden', !fullVp);
       });
+      updateGroupRoleDisplay();
 
       ['luckyDrawControl', 'btnGenerateSeating'].forEach(id => {
         const el = document.getElementById(id);
@@ -1415,9 +1451,7 @@ export default function FullAppPage() {
       if (appData.appConfig && !appData.appConfig.loginBgUrl && oldLoginBg) {
         appData.appConfig.loginBgUrl = oldLoginBg;
       }
-      if (data.vpPresets && data.vpPresets.TRU && data.vpPresets.TRU.length > 0) {
-        VP_PRESETS = data.vpPresets;
-      }
+      if (data.viewer) VP_PRESETS = data.vpPresets || structuredClone(DEFAULT_VP_PRESETS);
 
       // 1. Ưu tiên vẽ Thời Khóa Biểu và Ghi chú NGAY LẬP TỨC đầu tiên
       window.renderTKBTable();
@@ -1452,23 +1486,28 @@ export default function FullAppPage() {
 
       // HIỂN THỊ TỨC THÌ (0.05 GIÂY): Nếu máy đã có bản lưu gần nhất, vẽ ngay lập tức không cần chờ mạng!
       try {
-        const cachedStr = localStorage.getItem('mrvy_fastCache');
+        const cachedStr = localStorage.getItem('mrvy_fastCache:' + currentUser?.username);
+        localStorage.removeItem('mrvy_fastCache');
         if (cachedStr && (!appData.tkbData || !appData.tkbData.grid || appData.tkbData.grid.length === 0)) {
           const cachedData = JSON.parse(cachedStr);
           if (cachedData && cachedData.tkbData) {
-            window.renderAllViews(cachedData);
+            window.renderAllViews({ ...appData, tkbData: cachedData.tkbData, appConfig: cachedData.appConfig || appData.appConfig });
           }
         }
       } catch (e) {}
 
       // Đồng bộ dữ liệu mới nhất từ Supabase ở chế độ nhẹ (không tải lại ảnh nền nặng)
+      const requestToken = getAuthToken();
       window.google.script.run.withSuccessHandler(data => {
-        if (!data) return;
+        if (!data || !currentUser || getAuthToken() !== requestToken) return;
+        groupViewer = data.viewer || null;
+        if (groupViewer?.role) currentUser.role = groupViewer.role;
+        window.checkRoleAccess();
         window.renderAllViews(data);
         try {
-          localStorage.setItem('mrvy_fastCache', JSON.stringify(data));
+          localStorage.setItem('mrvy_fastCache:' + currentUser.username, JSON.stringify({ tkbData: data.tkbData, appConfig: data.appConfig }));
         } catch (e) {}
-      }).getInitialData(getAuthToken(), false);
+      }).getInitialData(requestToken, false);
     };
 
    let currentLoginBgBase64 = '';
@@ -1611,9 +1650,10 @@ export default function FullAppPage() {
     window.renderStudentManagerTable = function() {
       const tbody = document.getElementById('studentManagerTableBody');
       if (!tbody) return;
+      if (String(currentUser?.role || '').toLowerCase() !== 'admin') { tbody.innerHTML = ''; return; }
       tbody.innerHTML = appData.students.map((s, idx) => `
-        <tr class="hover:bg-slate-50 transition">
-          <td class="p-3 text-center font-bold text-slate-400">${idx + 1}</td>
+        <tr class="hover:bg-slate-50 transition" data-group="${s.toSo || ''}">
+          <td class="p-3 text-center font-bold text-slate-400"><input type="checkbox" class="group-student-select" data-index="${idx}" ${s.isToTruong ? 'disabled title="Bỏ chức danh tổ trưởng trước khi chuyển tổ"' : ''}> ${idx + 1}</td>
           <td class="p-3 font-mono font-bold text-blue-700">${s.maHS}</td>
           <td class="p-3 font-mono text-slate-600 bg-slate-50/50">${s.password}</td>
           <td class="p-3 font-bold text-slate-800">${s.hoTen}</td>
@@ -1622,7 +1662,8 @@ export default function FullAppPage() {
           <td class="p-3 text-center font-mono font-semibold text-blue-600">${s.soHS || '---'}</td>
           <td class="p-3 text-center font-mono font-semibold text-emerald-600">${s.soPH || '---'}</td>
           <td class="p-3 font-mono text-slate-600">${s.email || '---'}</td>
-          <td class="p-3 text-center"><span class="px-2.5 py-1 rounded-xl text-xs font-extrabold ${s.role === 'STUDENT' ? 'bg-slate-100 text-slate-600' : 'bg-emerald-100 text-emerald-800'}">${s.role}</span></td>
+          <td class="p-3 text-center font-bold">${s.toSo ? 'Tổ ' + s.toSo : '—'}</td>
+          <td class="p-3 text-center"><span class="px-2.5 py-1 rounded-xl text-xs font-extrabold ${s.role === 'STUDENT' ? 'bg-slate-100 text-slate-600' : 'bg-emerald-100 text-emerald-800'}">${s.role === 'STUDENT' && s.isToTruong ? 'Tổ trưởng' : s.role}</span>${s.isToTruong && s.role !== 'STUDENT' ? '<span class="block text-emerald-700 font-bold mt-1">Tổ trưởng</span>' : ''}</td>
           <td class="p-3 text-center">
             <button onclick="openEditStudentModal('${s.maHS}')" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs shadow transition">
               <i class="fa-solid fa-user-pen"></i> Sửa
@@ -1630,14 +1671,41 @@ export default function FullAppPage() {
           </td>
         </tr>
       `).join('');
+      document.getElementById('groupSelectAll').checked = false;
+      const assigned = appData.students.filter(s => s.toSo).length;
+      const leaders = appData.students.filter(s => s.isToTruong).length;
+      document.getElementById('groupSummary').textContent = assigned + '/' + appData.students.length + ' đã phân tổ · ' + leaders + ' tổ trưởng';
+      window.filterStudentTable();
     };
 
+    window.selectGroupStudents = function(checked) {
+      document.querySelectorAll('#studentManagerTableBody tr').forEach(row => {
+        const cb = row.querySelector('.group-student-select');
+        if (cb && !cb.disabled && row.style.display !== 'none') cb.checked = checked;
+      });
+    };
+    window.assignSelectedGroups = async function() {
+      const ids = [...document.querySelectorAll('.group-student-select:checked:not(:disabled)')].map(cb => appData.students[Number(cb.dataset.index)]?.maHS).filter(Boolean);
+      if (!ids.length) return alert('Hãy chọn học sinh cần phân tổ.');
+      const value = document.getElementById('groupAssignValue').value;
+      const btn = document.getElementById('btnAssignGroups');
+      if (!confirm('Phân ' + ids.length + ' học sinh vào ' + (value ? 'tổ ' + value : 'nhóm chưa phân tổ') + '?')) return;
+      btn.disabled = true;
+      try {
+        const res = await actions.assignStudentGroups(ids, value, getAuthToken());
+        if (!res.success) alert(res.message);
+        window.loadData();
+      } catch (e) { alert(e.message || 'Không lưu được phân tổ.'); }
+      finally { btn.disabled = false; }
+    };
     window.filterStudentTable = function() {
+      const group = document.getElementById('groupFilter').value;
       const keyword = document.getElementById('searchStudentInput').value.toLowerCase().trim();
       const rows = document.querySelectorAll('#studentManagerTableBody tr');
       rows.forEach(r => {
         const text = r.innerText.toLowerCase();
-        r.style.display = text.includes(keyword) ? '' : 'none';
+        r.style.display = text.includes(keyword) && (group === 'all' || r.dataset.group === group) ? '' : 'none';
+        if (r.style.display === 'none') { const cb = r.querySelector('.group-student-select'); if (cb) cb.checked = false; }
       });
     };
 
@@ -1653,6 +1721,8 @@ export default function FullAppPage() {
       document.getElementById('edStudentSoPH').value = s.soPH || '';
       document.getElementById('edStudentEmail').value = s.email || '';
       document.getElementById('edStudentRole').value = s.role || 'STUDENT';
+      document.getElementById('edStudentGroup').value = s.toSo || '';
+      document.getElementById('edStudentGroupLeader').checked = !!s.isToTruong;
       document.getElementById('editStudentModal').classList.remove('hidden');
     };
 
@@ -1670,8 +1740,11 @@ export default function FullAppPage() {
         soHS: document.getElementById('edStudentSoHS').value.trim(),
         soPH: document.getElementById('edStudentSoPH').value.trim(),
         email: document.getElementById('edStudentEmail').value.trim(),
-        role: document.getElementById('edStudentRole').value
+        role: document.getElementById('edStudentRole').value,
+        toSo: document.getElementById('edStudentGroup').value,
+        isToTruong: document.getElementById('edStudentGroupLeader').checked
       };
+      if (obj.isToTruong && !obj.toSo) return alert('Hãy chọn tổ trước.');
 
       const btn = document.getElementById('btnSubmitEditStudent');
       btn.innerText = 'Đang lưu...';
@@ -3138,12 +3211,13 @@ window.exportTKBAndNotesImages = async function() {
       if (!typeEl || !select) return;
 
       const type = typeEl.value;
-      const list = VP_PRESETS[type] || [];
+      const list = (VP_PRESETS[type] || []).filter(p => !groupScope() || !p.name.startsWith('Khác'));
       select.innerHTML = list.map(p => `
         <option value="${p.name}" data-score="${p.score}">${p.name} (${p.score !== 0 ? (p.score > 0 ? '+' : '') + p.score + 'đ' : 'Tùy chọn'})</option>
       `).join('');
 
       window.onVpCategorySelect();
+      document.getElementById('btnSubmitVpBatch').disabled = !list.length;
     };
 
     window.onVpCategorySelect = function() {
@@ -3186,8 +3260,11 @@ window.exportTKBAndNotesImages = async function() {
       window.onVpTypeChange();
 
       const container = document.getElementById('vpStudentCheckList');
+      const scope = groupScope();
+      isAllVpSelected = false;
+      document.getElementById('btnSelectAllVp').textContent = scope ? 'Chọn cả tổ' : 'Chọn cả lớp';
       if (container && appData && appData.students) {
-        container.innerHTML = appData.students.map(s => `
+        container.innerHTML = appData.students.filter(s => !scope || Number(s.toSo) === scope).map(s => `
           <label class="flex items-center gap-2 p-1.5 bg-white rounded-lg cursor-pointer border border-slate-200 hover:bg-amber-50/40">
             <input type="checkbox" class="vp-student-checkbox w-3.5 h-3.5 rounded text-amber-600" value="${s.maHS}" data-name="${s.hoTen}">
             <span class="truncate font-medium">${s.hoTen}</span>
@@ -3212,6 +3289,7 @@ window.exportTKBAndNotesImages = async function() {
       const score = parseFloat(document.getElementById('vpScoreInput').value) || 0;
       const detail = document.getElementById('vpDetailInput').value.trim();
 
+      if (!category) return alert('Chưa có danh mục ghi nhận phù hợp.');
       if (category.startsWith('Khác') && !detail) {
         alert('Khi chọn mục "Khác...", bạn bắt buộc phải ghi rõ lý do chi tiết!');
         return;
