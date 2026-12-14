@@ -943,6 +943,16 @@ export async function getHomeroomReport(kind, start, authToken) {
   try {
     const actor = await currentActor(authToken), access = reportAccess(actor), period = reportPeriod(kind,start);
     const author = tokenUsername(authToken);
+    let closed = null;
+    if (kind === 'week') {
+      const saved = await supabase.from('mrvy_chot_tuan').select(access.admin ? 'closed_at,snapshot' : 'closed_at').eq('period_start',period.start).maybeSingle();
+      if (saved.error) throw saved.error;
+      closed = saved.data || null;
+      if (closed && access.admin) {
+        const snap=closed.snapshot;
+        return {success:true,period,access,author,closedAt:closed.closed_at,meeting:snap.meeting,reports:snap.reports,stats:snap.stats,timingStudents:snap.timingStudents||[],supportStudents:snap.supportStudents||[],previous:snap.previous,previousPlans:snap.previousPlans||[],expected:snap.expected||[],classLabel:snap.classLabel};
+      }
+    }
     let query = supabase.from('mrvy_bao_cao_chu_nhiem').select('*').eq('period_kind',kind).eq('period_start',period.start).order('author_name');
     if (!access.admin) query = query.eq('author_id',author);
     const prevDay = new Date(period.start+'T00:00:00Z');
@@ -954,7 +964,7 @@ export async function getHomeroomReport(kind, start, authToken) {
     if (error) throw error;
     if (prior.error) throw prior.error;
     const previousPlans=(prior.data||[]).filter(r=>String(r.plan||'').trim());
-    return {success:true, period, access, author, reports:data||[], stats:totals.stats, timingStudents:totals.timingStudents, supportStudents:access.admin?totals.supportStudents:[], previous, previousPlans, expected:access.admin ? totals.expected : []};
+    return {success:true, period, access, author, closedAt:closed?.closed_at||null, reports:data||[], stats:totals.stats, timingStudents:totals.timingStudents, supportStudents:access.admin?totals.supportStudents:[], previous, previousPlans, expected:access.admin ? totals.expected : []};
   } catch(e) { return {success:false,message:e.message}; }
 }
 
@@ -991,5 +1001,35 @@ export async function reviewHomeroomReport(id, version, approve, feedback, authT
     if (error) throw error;
     if (!data) throw new Error('Báo cáo đã thay đổi hoặc chưa được nộp.');
     return {success:true};
+  } catch(e) { return {success:false,message:e.message}; }
+}
+
+
+export async function closeHomeroomWeek(input, authToken) {
+  try {
+    const actor = await currentActor(authToken), access = reportAccess(actor);
+    if (!access.admin) throw new Error('Chỉ GVCN được chốt tuần.');
+    const period = reportPeriod('week', input.start);
+    const today = new Date(Date.now()+7*3600000).toISOString().slice(0,10);
+    const date = String(input.date||'');
+    if (reportDate(date)!==date || !date || date>today || date<period.start) throw new Error('Ngày sinh hoạt phải hợp lệ, từ đầu tuần báo cáo đến hôm nay.');
+    const meeting={date};
+    for (const [key,max] of Object.entries({location:300,chair:200,secretary:200,attendance:300,conclusion:6000})) {
+      meeting[key]=String(input[key]||'').trim();
+      if (meeting[key].length>max) throw new Error('Nội dung biên bản quá dài.');
+    }
+    if (!meeting.conclusion) throw new Error('Nhập kết luận và kế hoạch đã thống nhất trước khi chốt.');
+    if (!input.versions || typeof input.versions!=='object' || Array.isArray(input.versions)) throw new Error('Hãy tải lại báo cáo.');
+    const current=await getHomeroomReport('week',period.start,authToken);
+    if (!current.success) throw new Error(current.message);
+    if (current.closedAt) throw new Error('Tuần đã chốt.');
+    if (current.reports.some(r=>r.author_id===current.author&&r.status!=='approved')) throw new Error('Nhận xét GVCN chưa được lưu chính thức.');
+    const versions=Object.fromEntries(current.reports.filter(r=>r.status==='approved').map(r=>[r.id,r.updated_at]));
+    if (Object.keys(versions).length!==Object.keys(input.versions).length || Object.entries(versions).some(([k,v])=>v!==input.versions[k])) throw new Error('Báo cáo đã thay đổi. Hãy tải lại trước khi chốt.');
+    const cfg=await getPublicAppConfig();
+    const snap={meeting,stats:current.stats,timingStudents:current.timingStudents,supportStudents:current.supportStudents,previous:current.previous,previousPlans:current.previousPlans,expected:current.expected,classLabel:String(cfg.headerSlogan||'').split(' - ')[0]};
+    const {data,error}=await supabase.rpc('mrvy_close_week',{p_start:period.start,p_actor:tokenUsername(authToken),p_snapshot:snap,p_versions:versions});
+    if(error) throw error;
+    return {success:true,closedAt:data};
   } catch(e) { return {success:false,message:e.message}; }
 }
