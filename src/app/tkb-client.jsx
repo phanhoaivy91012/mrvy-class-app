@@ -117,6 +117,7 @@ const RAW_BODY_HTML = `
             <span id="sidebarFundBadge" class="hidden w-2.5 h-2.5 bg-red-500 rounded-full animate-ping"></span>
           </button>
 
+          <button onclick="switchTab('homeroom')" id="nav-homeroom" class="hidden nav-btn w-full flex items-center gap-3.5 px-4 py-3 rounded-2xl hover:bg-slate-50 text-slate-600 transition text-sm font-semibold"><i class="fa-solid fa-book-open text-lg text-emerald-700"></i> Sổ chủ nhiệm</button>
           <!-- TAB THÔNG TIN (CHỈ ADMIN) -->
           <button onclick="switchTab('thongtin')" id="nav-thongtin" class="hidden nav-btn w-full flex items-center gap-3.5 px-4 py-3 rounded-2xl hover:bg-slate-50 text-slate-600 transition text-sm font-semibold">
             <i class="fa-solid fa-user-gear text-lg text-rose-600"></i> Thông Tin & Cài Đặt
@@ -708,6 +709,28 @@ const RAW_BODY_HTML = `
           </div>
         </div>
 
+        <div id="tab-homeroom" class="tab-content hidden space-y-3">
+          <div class="bg-white rounded-2xl border p-3 sm:p-4 space-y-2">
+            <div class="flex flex-wrap items-center justify-between gap-2"><h2 class="font-extrabold text-lg text-slate-800"><i class="fa-solid fa-book-open text-emerald-600 mr-2"></i>Sổ chủ nhiệm</h2><div class="flex flex-wrap gap-2 items-center text-xs"><select id="hrKind" class="border rounded-lg p-2 font-bold" onchange="changeHomeroomPeriod()"><option value="week">Báo cáo tuần</option><option value="month">Báo cáo tháng</option></select><input type="date" id="hrDate" class="border rounded-lg p-2" onchange="changeHomeroomPeriod()"><button type="button" onclick="shiftHomeroom(-1)" class="px-2 py-2 bg-slate-100 rounded-lg">◀</button><button type="button" onclick="shiftHomeroom(1)" class="px-2 py-2 bg-slate-100 rounded-lg">▶</button><button type="button" onclick="loadHomeroom()" class="px-3 py-2 bg-slate-100 rounded-lg font-bold">Làm mới</button></div></div>
+            <div id="hrPeriod" class="text-xs font-bold text-emerald-800"></div><div id="hrStatus" role="status" class="text-xs text-slate-500"></div>
+            <div id="hrStats" class="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs"></div>
+            <p id="hrStatsNote" class="text-[11px] text-slate-500"></p>
+          </div>
+          <div id="hrForm" class="hidden bg-white border rounded-2xl p-3 sm:p-4 space-y-2">
+            <div class="flex flex-wrap justify-between gap-2"><h3 id="hrFormTitle" class="font-bold text-slate-800">Báo cáo của tôi</h3><span id="hrOwnStatus" class="text-xs font-bold text-emerald-700"></span></div>
+            <div id="hrFeedback" class="hidden text-xs text-amber-800 bg-amber-50 rounded-lg p-2 whitespace-pre-wrap"></div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-2 text-xs">
+              <label class="font-bold">Ưu điểm, kết quả, ghi nhận tích cực<textarea id="hrPositives" maxlength="6000" rows="4" class="block w-full border rounded-lg p-2 mt-1 font-normal" placeholder="Kết quả đạt được, học sinh tiến bộ..."></textarea></label>
+              <label class="font-bold">Hạn chế, vi phạm và nội dung cần hỗ trợ<textarea id="hrLimitations" maxlength="6000" rows="4" class="block w-full border rounded-lg p-2 mt-1 font-normal" placeholder="Nội dung cần khắc phục, nguyên nhân..."></textarea></label>
+              <label class="font-bold">Kế hoạch kỳ tiếp theo<textarea id="hrPlan" maxlength="6000" rows="4" class="block w-full border rounded-lg p-2 mt-1 font-normal" placeholder="Công việc – người phụ trách – thời hạn"></textarea></label>
+              <label class="font-bold">Kiến nghị, đề xuất hỗ trợ<textarea id="hrRequests" maxlength="6000" rows="4" class="block w-full border rounded-lg p-2 mt-1 font-normal" placeholder="Đề xuất với GVCN..."></textarea></label>
+            </div><div id="hrEditButtons" class="flex justify-end gap-2"><button type="button" onclick="saveHomeroom(false)" class="bg-slate-100 px-3 py-2 rounded-lg text-xs font-bold">Lưu nháp</button><button type="button" id="hrSubmit" onclick="saveHomeroom(true)" class="bg-emerald-600 text-white px-4 py-2 rounded-lg text-xs font-bold">Nộp báo cáo</button></div>
+          </div>
+          <div id="hrAdmin" class="hidden bg-white border rounded-2xl p-3 sm:p-4 space-y-3">
+            <div class="flex flex-wrap justify-between items-center gap-2"><h3 class="font-bold text-slate-800">Tổng hợp báo cáo ban cán sự</h3><button type="button" onclick="exportHomeroomWord()" class="bg-blue-700 text-white rounded-lg px-3 py-2 text-xs font-bold"><i class="fa-solid fa-file-word mr-1"></i>Xuất Word</button></div>
+            <div id="hrProgress" class="text-xs text-slate-600"></div><div id="hrReports" class="space-y-2"></div>
+          </div>
+        </div>
       </main>
     </div>
   </div>
@@ -867,7 +890,7 @@ const RAW_BODY_HTML = `
         <div>
           <div class="flex justify-between items-center mb-1">
             <label class="block font-bold text-slate-600 uppercase">Chọn những học sinh nhận điểm *</label>
-            <button type="button" onclick="toggleSelectAllBonusStudents()" class="text-blue-600 font-bold hover:underline">Chọn cả lớp</button>
+            <button type="button" id="btnSelectAllBonus" onclick="toggleSelectAllBonusStudents()" class="text-blue-600 font-bold hover:underline">Chọn cả lớp</button>
           </div>
           <div id="bonusStudentCheckList" class="border rounded-2xl p-2.5 max-h-40 overflow-y-auto grid grid-cols-2 gap-1.5 bg-slate-50 text-xs"></div>
         </div>
@@ -1162,6 +1185,7 @@ const RAW_BODY_HTML = `
       <i class="fa-solid fa-dice text-base"></i>
       <span>Quay số</span>
     </button>
+    <button onclick="switchTab('homeroom')" id="bnav-homeroom" class="hidden bnav-btn flex flex-col items-center gap-1 p-1 text-slate-400 transition"><i class="fa-solid fa-book-open text-base"></i><span>Báo cáo</span></button>
     <button onclick="switchTab('fund')" id="bnav-fund" class="bnav-btn relative flex flex-col items-center gap-1 p-1 text-slate-400 transition">
       <i class="fa-solid fa-wallet text-base"></i>
       <span>Quỹ lớp</span>
@@ -1234,6 +1258,11 @@ export default function FullAppPage() {
       const r = String(groupViewer?.role || '').toLowerCase();
       const full = r === 'admin' || r === 'lopphokyluat' || r.includes('kỷ luật') || r.includes('trật tự') || r.includes('ky luat') || r.includes('trat tu');
       return !full && groupViewer?.isToTruong === true && groupViewer.toSo ? Number(groupViewer.toSo) : null;
+    }
+    function bonusGroupScope() {
+      const r=String(groupViewer?.role||'').toLowerCase();
+      const full=r==='admin'||r==='lopphohoctap'||r.includes('học tập')||r.includes('hoc tap');
+      return !full&&groupViewer?.isToTruong&&groupViewer.toSo?Number(groupViewer.toSo):null;
     }
     function updateGroupRoleDisplay() {
       if (!currentUser) return;
@@ -1394,6 +1423,7 @@ export default function FullAppPage() {
       sessionStorage.removeItem('authToken');
       currentUser = null;
       groupViewer = null;
+      resetHomeroom();
       appData = { students: [], tasks: [], bonusPoints: [], violations: [], funds: [], tkbData: { grid: [], notes: { truong: [], nha: [] }, effectiveDate: '' }, appConfig: {} };
       localStorage.removeItem('mrvy_fastCache');
       window.switchTab('tkb');
@@ -1415,11 +1445,15 @@ export default function FullAppPage() {
       const navThongTin = document.getElementById('nav-thongtin');
       if (navThongTin) navThongTin.classList.toggle('hidden', !isAdmin);
 
-      ['btnPasteTKB', 'btnScanTKB', 'btnSaveSchedule', 'btnAddNoteTruong', 'btnAddNoteNha', 'btnAddBonus'].forEach(id => {
+      ['btnPasteTKB', 'btnScanTKB', 'btnSaveSchedule', 'btnAddNoteTruong', 'btnAddNoteNha'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.classList.toggle('hidden', !(isAdmin || isHocTap));
       });
 
+      const bonusButton=document.getElementById('btnAddBonus');
+      if(bonusButton)bonusButton.classList.toggle('hidden',!(isAdmin||isHocTap||bonusGroupScope()));
+      ['nav-homeroom','bnav-homeroom'].forEach(id=>document.getElementById(id).classList.toggle('hidden',!hrCanAccess()));
+      if(!hrCanAccess()&&!document.getElementById('tab-homeroom').classList.contains('hidden'))window.switchTab('tkb');
       const btnTask = document.getElementById('btnAddTask');
       if (btnTask) btnTask.classList.toggle('hidden', !(isAdmin || isLopTruong || isBiThu));
 
@@ -1761,6 +1795,8 @@ export default function FullAppPage() {
     };
 
     window.switchTab = function(tabId) {
+      if(tabId==='homeroom'&&!hrCanAccess())return;
+      if(tabId==='homeroom'&&!hrData&&!hrBusy)window.loadHomeroom();
       document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
       const activeContent = document.getElementById('tab-' + tabId);
       if (activeContent) activeContent.classList.remove('hidden');
@@ -3075,10 +3111,14 @@ window.exportTKBAndNotesImages = async function() {
       document.getElementById('bnReason').value = '';
       document.getElementById('bnCount').value = '1';
       document.getElementById('bnRate').value = '0.25';
+      const scope=bonusGroupScope();
+      document.getElementById('bnRate').readOnly=!!scope;
+      document.getElementById('btnSelectAllBonus').textContent=scope?'Chọn cả tổ':'Chọn cả lớp';
+      isAllBonusSelected=false;
       window.calculateBonusTotalScore();
 
       const container = document.getElementById('bonusStudentCheckList');
-      container.innerHTML = appData.students.map(s => `
+      container.innerHTML = appData.students.filter(s=>!scope||Number(s.toSo)===scope).map(s => `
         <label class="flex items-center gap-2 p-1.5 bg-white rounded-lg cursor-pointer border border-slate-200 hover:bg-emerald-50/40">
           <input type="checkbox" class="bonus-student-checkbox w-3.5 h-3.5 rounded text-emerald-600" value="${s.maHS}" data-name="${s.hoTen}">
           <span class="truncate font-medium">${s.hoTen}</span>
@@ -3118,6 +3158,7 @@ window.exportTKBAndNotesImages = async function() {
 
       const batchObj = {
         monHoc: monHoc,
+        type: document.getElementById('bnType').value,
         diem: finalScore,
         soCong: count,
         quyUoc: quyUocText,
@@ -3953,6 +3994,109 @@ window.exportTKBAndNotesImages = async function() {
           else alert('Lỗi: ' + res.message);
         }).deleteFundTransaction(fundId, getAuthToken());
       }
+    };
+
+    let hrData = null, hrRequest = 0, hrBusy = false, hrDirty = false;
+    const hrEl = id => document.getElementById(id);
+    const hrEscape = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const hrFields = {positives:'hrPositives',limitations:'hrLimitations',plan:'hrPlan',requests:'hrRequests'};
+    const hrLabels = {draft:'Bản nháp',submitted:'Chờ GVCN duyệt',approved:'Đã duyệt',returned:'Cần bổ sung'};
+    const hrRole = v => String(v || '').replace(/lopphohoctap/gi,'Lớp phó học tập').replace(/lopphokyluat/gi,'Lớp phó kỷ luật').replace(/loptruong/gi,'Lớp trưởng').replace(/bithu/gi,'Bí thư').replace(/thuquy/gi,'Thủ quỹ').replace(/admin/gi,'GVCN').replace(/STUDENT\s*\/\s*/gi,'');
+    function hrCanAccess() {
+      if (!groupViewer) return false;
+      const r=String(groupViewer.role||'').toLowerCase();
+      return r==='admin'||/^(loptruong|bithu|lopphohoctap|lopphokyluat|thuquy)$/.test(r)||/lớp trưởng|lop truong|bí thư|bi thu|học tập|hoc tap|kỷ luật|ky luat|trật tự|trat tu|thủ quỹ|thu quy/.test(r)||!!(groupViewer.isToTruong&&groupViewer.toSo);
+    }
+    function hrToday() { return new Date(Date.now()+7*3600000).toISOString().slice(0,10); }
+    function hrDateText(d) { return d.split('-').reverse().join('/'); }
+    function hrEndText(p) { const d=new Date(p.end+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-1);return hrDateText(d.toISOString().slice(0,10)); }
+    function hrPeriodText(p) { return (p.kind==='week'?'Tuần ':'Tháng '+p.start.slice(5,7)+'/'+p.start.slice(0,4)+' • ')+hrDateText(p.start)+' – '+hrEndText(p); }
+    function hrStatsLines(s) {
+      return [['Học sinh hiện tại',s.students],['Lượt cộng / trừ học tập',s.bonusCount+' / '+s.deductionCount],['Điểm cộng / trừ học tập',s.bonusPoints+' / '+s.deductionPoints],['Vi phạm / ghi nhận tốt',s.violations+' / '+s.good],['Nhiệm vụ trong kỳ',s.tasks],['Lượt đã xong / được giao',s.done+' / '+s.assigned],['Có minh chứng / yêu cầu',s.proofAttached+' / '+s.proofRequired],...(s.scope===null?[['Khoản thu tạo trong kỳ',s.fundItems],['Chi / thưởng khác (đ)',Number(s.expenses).toLocaleString('vi-VN')+' / '+Number(s.rewards).toLocaleString('vi-VN')]]:[])];
+    }
+    const hrStatsNote = 'Nhiệm vụ tính theo hạn chót (không có hạn thì theo ngày tạo); trạng thái hoàn thành tại lúc thống kê, chưa xác định đúng hạn hoặc minh chứng đã được duyệt. Số liệu tổ theo thành viên hiện tại. Điểm học tập và nề nếp thống kê riêng.';
+    function resetHomeroom() {
+      hrData=null;hrRequest++;hrBusy=false;hrDirty=false;
+      ['hrStats','hrReports','hrProgress','hrStatus','hrPeriod','hrStatsNote','hrFeedback','hrOwnStatus'].forEach(id=>{hrEl(id).textContent='';});
+      Object.values(hrFields).forEach(id=>hrEl(id).value='');
+      ['hrForm','hrAdmin'].forEach(id=>hrEl(id).classList.add('hidden'));
+      hrEl('hrDate').value='';hrEl('hrKind').value='week';
+    }
+    Object.values(hrFields).forEach(id=>hrEl(id).addEventListener('input',()=>{hrDirty=true;}));
+    function hrConfirmDiscard() { return !hrDirty || confirm('Nội dung chưa lưu. Bỏ thay đổi và tải kỳ báo cáo?'); }
+    window.changeHomeroomPeriod = function() {
+      if (!hrConfirmDiscard()) {if(hrData){hrEl('hrKind').value=hrData.period.kind;hrEl('hrDate').value=hrData.period.start;}return;}
+      hrDirty=false;window.loadHomeroom();
+    };
+    window.shiftHomeroom = function(delta) {
+      if(hrBusy||!hrConfirmDiscard())return;
+      const d=new Date((hrData?.period.start||hrEl('hrDate').value||hrToday())+'T00:00:00Z');
+      if(hrEl('hrKind').value==='month'){d.setUTCDate(1);d.setUTCMonth(d.getUTCMonth()+delta);}else d.setUTCDate(d.getUTCDate()+delta*7);
+      hrEl('hrDate').value=d.toISOString().slice(0,10);hrDirty=false;window.loadHomeroom();
+    };
+    window.loadHomeroom = async function(force=false) {
+      if (!hrCanAccess() || hrBusy) return;
+      if(!force&&!hrConfirmDiscard())return;
+      const seq=++hrRequest, token=getAuthToken();hrDirty=false;hrData=null;
+      hrEl('hrStatus').textContent='Đang tổng hợp số liệu...';hrEl('hrStats').textContent='';hrEl('hrPeriod').textContent='';hrEl('hrStatsNote').textContent='';
+      hrEl('hrForm').classList.add('hidden');hrEl('hrAdmin').classList.add('hidden');
+      if(!hrEl('hrDate').value)hrEl('hrDate').value=hrToday();
+      try {
+        const res=await actions.getHomeroomReport(hrEl('hrKind').value,hrEl('hrDate').value,token);
+        if(seq!==hrRequest||token!==getAuthToken())return;
+        if(!res.success)throw Error(res.message);
+        hrData=res;hrEl('hrDate').value=res.period.start;hrEl('hrPeriod').textContent=hrPeriodText(res.period)+' • '+(res.access.group?'Tổ '+res.access.group:'Toàn lớp');
+        hrEl('hrStatus').textContent='Đã tải dữ liệu';hrEl('hrStatsNote').textContent=hrStatsNote;
+        hrEl('hrStats').innerHTML=hrStatsLines(res.stats).map(([k,v])=>`<div class="border bg-slate-50 rounded-lg p-2"><div class="text-slate-500">${hrEscape(k)}</div><div class="font-extrabold text-sm text-slate-800">${hrEscape(v)}</div></div>`).join('');
+        const own=res.reports.find(r=>r.author_id===res.author);const editable=!own||['draft','returned'].includes(own.status);
+        hrEl('hrForm').classList.remove('hidden');hrEl('hrFormTitle').textContent=res.access.admin?'Nhận xét và kế hoạch của GVCN':'Báo cáo của tôi';
+        hrEl('hrOwnStatus').textContent=own?hrLabels[own.status]:'Chưa nộp';hrEl('hrFeedback').textContent=own?.feedback||'';hrEl('hrFeedback').classList.toggle('hidden',!own?.feedback);
+        Object.entries(hrFields).forEach(([key,id])=>{hrEl(id).value=own?.[key]||'';hrEl(id).readOnly=!editable;});hrEl('hrEditButtons').classList.toggle('hidden',!editable);hrEl('hrSubmit').textContent=res.access.admin?'Chốt nhận xét':'Nộp báo cáo';
+        if(res.access.admin){
+          hrEl('hrAdmin').classList.remove('hidden');
+          const byId=new Map(res.reports.map(r=>[r.author_id,r]));
+          const n=res.expected.filter(u=>['submitted','approved'].includes(byId.get(u.id)?.status)).length;
+          const approved=res.expected.filter(u=>byId.get(u.id)?.status==='approved').length;
+          hrEl('hrProgress').textContent=`Đã nộp ${n}/${res.expected.length} • Đã duyệt ${approved}/${res.expected.length}`;
+          const pending=res.expected.filter(u=>!['submitted','approved'].includes(byId.get(u.id)?.status));
+          const cards=res.reports.filter(r=>r.status!=='draft'||r.author_id===res.author).map((r)=>{
+            const index=res.reports.indexOf(r);
+            const content=Object.keys(hrFields).map((key,i)=>`<div><b>${['Ưu điểm','Hạn chế','Kế hoạch','Kiến nghị'][i]}:</b> <span class="whitespace-pre-wrap">${hrEscape(r[key]||'—')}</span></div>`).join('');
+            const saved=r.stats?.capturedAt?`<p class="text-slate-500">Khi nộp: ${hrEscape(r.stats.done)}/${hrEscape(r.stats.assigned)} lượt đã xong · ${hrEscape(r.stats.violations)} lượt vi phạm · ${hrEscape(r.stats.proofAttached)}/${hrEscape(r.stats.proofRequired)} có minh chứng.</p>`:'';
+            return `<details class="border rounded-xl p-2.5 text-xs" ${r.status==='submitted'?'open':''}><summary class="cursor-pointer font-bold">${hrEscape(r.author_name)} · ${hrEscape(hrRole(r.author_role))} — ${hrEscape(hrLabels[r.status])}</summary><div class="space-y-1.5 mt-2">${content}${saved}${r.feedback?'<p class="text-amber-700 whitespace-pre-wrap">Phản hồi: '+hrEscape(r.feedback)+'</p>':''}${['submitted','approved'].includes(r.status)?`<div class="flex justify-end gap-2"><button type="button" onclick="reviewHomeroom(${index},false)" class="px-3 py-1.5 rounded-lg bg-amber-100 font-bold">Trả lại</button>${r.status==='submitted'?`<button type="button" onclick="reviewHomeroom(${index},true)" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white font-bold">Duyệt</button>`:''}</div>`:''}</div></details>`;
+          }).join('');
+          hrEl('hrReports').innerHTML=(pending.length?'<div class="text-xs bg-amber-50 rounded-lg p-2">Chưa nộp / cần bổ sung: '+pending.map(u=>hrEscape(u.name)+' ('+hrEscape(hrRole(u.role))+')').join('; ')+'</div>':'')+(cards||'<p class="text-xs text-slate-500">Chưa có báo cáo đã nộp.</p>');
+        }
+      } catch(e){if(seq===hrRequest&&token===getAuthToken())hrEl('hrStatus').textContent='Lỗi: '+e.message;}
+    };
+    window.saveHomeroom = async function(submit) {
+      if(!hrData||hrBusy)return;
+      if(submit&&!confirm(hrData.access.admin?'Chốt nhận xét của GVCN?':'Nộp báo cáo để GVCN xem xét?'))return;
+      const data=hrData, token=getAuthToken();const own=data.reports.find(r=>r.author_id===data.author);
+      const input={kind:data.period.kind,start:data.period.start,version:own?.updated_at||'',submit};Object.entries(hrFields).forEach(([k,id])=>input[k]=hrEl(id).value);
+      hrBusy=true;hrEl('hrStatus').textContent='Đang lưu...';
+      try{const res=await actions.saveHomeroomReport(input,token);if(token!==getAuthToken())return;if(!res.success)throw Error(res.message);hrDirty=false;hrBusy=false;await window.loadHomeroom(true);}catch(e){if(token===getAuthToken())hrEl('hrStatus').textContent='Lỗi: '+e.message;}finally{if(token===getAuthToken())hrBusy=false;}
+    };
+    window.reviewHomeroom = async function(index,approve) {
+      if(!hrData?.access.admin||hrBusy||!hrConfirmDiscard())return;
+      const r=hrData.reports[index];if(!r)return;const feedback=prompt(approve?'Nhận xét khi duyệt (không bắt buộc):':'Lý do trả lại báo cáo:',r.feedback||'');if(feedback===null)return;
+      const token=getAuthToken();hrBusy=true;try{const res=await actions.reviewHomeroomReport(r.id,r.updated_at,approve,feedback,token);if(token!==getAuthToken())return;if(!res.success)throw Error(res.message);hrBusy=false;hrDirty=false;await window.loadHomeroom(true);}catch(e){if(token===getAuthToken())alert(e.message);}finally{if(token===getAuthToken())hrBusy=false;}
+    };
+    window.exportHomeroomWord = function() {
+      if(!hrData?.access.admin||hrBusy)return;
+      const r=hrData;const approved=r.reports.filter(x=>x.status==='approved');
+      if(!approved.length)return alert('Chưa có báo cáo được duyệt.');
+      const lines=[['BÁO CÁO '+(r.period.kind==='week'?'TUẦN':'THÁNG')+' – CÔNG TÁC CHỦ NHIỆM',true,true], [String(appData.appConfig?.headerSlogan||'').split(' - ')[0],true,true],[hrPeriodText(r.period),false,true],['I. THỐNG KÊ TẠI THỜI ĐIỂM XUẤT',true],...hrStatsLines(r.stats).map(([k,v])=>[k+': '+v]),[hrStatsNote],['II. BÁO CÁO ĐÃ DUYỆT',true]];
+      for(const item of approved){lines.push([item.author_name+' – '+hrRole(item.author_role),true]);for(const [i,k] of Object.keys(hrFields).entries()){lines.push([['Ưu điểm, kết quả','Hạn chế','Kế hoạch kỳ tiếp theo','Kiến nghị'][i]+':',true]);String(item[k]||'—').split('\n').forEach(t=>lines.push([t]));}if(item.feedback)lines.push(['Phản hồi GVCN: '+item.feedback]);if(item.stats?.capturedAt){lines.push(['Số liệu lưu lúc nộp báo cáo:',true],...hrStatsLines(item.stats).map(([k,v])=>[k+': '+v]));}}
+      lines.push(['III. XÁC NHẬN',true],['Giáo viên chủ nhiệm (ký, ghi rõ họ tên)',true,true]);
+      const xml=v=>hrEscape(String(v||'').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,''));
+      const body=lines.map(([t,b,c])=>`<w:p><w:pPr>${c?'<w:jc w:val="center"/>':''}<w:spacing w:after="80"/></w:pPr><w:r><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="Times New Roman"/><w:sz w:val="26"/>${b?'<w:b/>':''}</w:rPr><w:t xml:space="preserve">${xml(t)}</w:t></w:r></w:p>`).join('');
+      const parts={'[Content_Types].xml':'<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>','_rels/.rels':'<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>','word/document.xml':'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'+body+'<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1417"/></w:sectPr></w:body></w:document>'};
+      const enc=new TextEncoder(), chunks=[], central=[];let offset=0,centralSize=0;
+      const crc=bytes=>{let x=0xffffffff;for(const b of bytes){x^=b;for(let j=0;j<8;j++)x=(x>>>1)^((x&1)?0xedb88320:0);}return (x^0xffffffff)>>>0;};
+      for(const [name,text] of Object.entries(parts)){const n=enc.encode(name),d=enc.encode(text),sum=crc(d);const l=new Uint8Array(30+n.length),lv=new DataView(l.buffer);lv.setUint32(0,0x04034b50,true);lv.setUint16(4,20,true);lv.setUint32(14,sum,true);lv.setUint32(18,d.length,true);lv.setUint32(22,d.length,true);lv.setUint16(26,n.length,true);l.set(n,30);chunks.push(l,d);const c=new Uint8Array(46+n.length),cv=new DataView(c.buffer);cv.setUint32(0,0x02014b50,true);cv.setUint16(4,20,true);cv.setUint16(6,20,true);cv.setUint32(16,sum,true);cv.setUint32(20,d.length,true);cv.setUint32(24,d.length,true);cv.setUint16(28,n.length,true);cv.setUint32(42,offset,true);c.set(n,46);central.push(c);centralSize+=c.length;offset+=l.length+d.length;}
+      const e=new Uint8Array(22),ev=new DataView(e.buffer);ev.setUint32(0,0x06054b50,true);ev.setUint16(8,central.length,true);ev.setUint16(10,central.length,true);ev.setUint32(12,centralSize,true);ev.setUint32(16,offset,true);
+      const url=URL.createObjectURL(new Blob([...chunks,...central,e],{type:'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}));const a=document.createElement('a');a.href=url;a.download='Bao_cao_chu_nhiem_'+r.period.kind+'_'+r.period.start+'.docx';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),5000);
     };
 
    // 3. Khởi chạy siêu tốc: Nếu đã đăng nhập thì vào thẳng và hiện TKB ngay lập tức (không gọi các hàm thừa gây nghẽn cổ chai)
