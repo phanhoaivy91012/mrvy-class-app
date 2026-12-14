@@ -715,7 +715,21 @@ const RAW_BODY_HTML = `
             <div id="hrPeriod" class="text-xs font-bold text-emerald-800"></div><div id="hrStatus" role="status" class="text-xs text-slate-500"></div>
             <div id="hrStats" class="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs"></div>
             <p id="hrStatsNote" class="text-[11px] text-slate-500"></p>
+            <details id="hrTimingDetail" class="hidden border rounded-lg px-2.5 py-2 text-xs"><summary class="cursor-pointer font-bold text-slate-700">Tiến độ từng học sinh (đúng hạn / quá hạn)</summary><div id="hrTimingStudents" class="overflow-x-auto mt-2"></div></details>
           </div>
+          <details id="hrSupportPanel" class="hidden bg-white border rounded-xl p-3 text-xs">
+            <summary class="cursor-pointer font-bold text-slate-800">GVCN: Ghi nhận tích cực và nội dung cần quan tâm <span id="hrSupportCount" class="text-slate-500 font-normal"></span></summary>
+            <div class="mt-2 space-y-2">
+              <p class="text-slate-500">Dữ liệu trong kỳ đang chọn, dùng để trao đổi và hỗ trợ; không phải xếp loại rèn luyện. Chỉ GVCN xem mục này.</p>
+              <div class="flex flex-wrap gap-2"><select id="hrSupportFilter" onchange="renderHrSupport()" class="border rounded-lg px-2 py-1.5"><option value="all">Tất cả ghi nhận</option><option value="positive">Ghi nhận tích cực</option><option value="attention">Cần xem xét, hỗ trợ</option><option value="overdue">Còn nhiệm vụ quá hạn</option></select><input id="hrSupportSearch" oninput="renderHrSupport()" placeholder="Tìm học sinh hoặc tổ" class="border rounded-lg px-2 py-1.5 flex-1 min-w-[120px]"></div>
+              <div id="hrSupportRows" class="overflow-x-auto"></div>
+            </div>
+          </details>
+          <details id="hrPreviousPanel" class="hidden bg-white border rounded-xl p-3 text-xs">
+            <summary class="cursor-pointer font-bold text-slate-800">Đối chiếu kế hoạch kỳ trước <span id="hrPreviousLabel" class="text-slate-500 font-normal"></span></summary>
+            <div id="hrPreviousRows" class="space-y-2 mt-2"></div>
+            <p class="text-slate-500 mt-2">Đối chiếu khi viết kết quả kỳ này. Không tự đánh dấu hoàn thành hoặc tự sao chép kế hoạch.</p>
+          </details>
           <div id="hrForm" class="hidden bg-white border rounded-2xl p-3 sm:p-4 space-y-2">
             <div class="flex flex-wrap justify-between gap-2"><h3 id="hrFormTitle" class="font-bold text-slate-800">Báo cáo của tôi</h3><span id="hrOwnStatus" class="text-xs font-bold text-emerald-700"></span></div>
             <div id="hrFeedback" class="hidden text-xs text-amber-800 bg-amber-50 rounded-lg p-2 whitespace-pre-wrap"></div>
@@ -2601,12 +2615,28 @@ window.exportTKBAndNotesImages = async function() {
       return 0;
     }
 
-    function isTaskExpired(dateStr) {
-      if (!dateStr || String(dateStr).toLowerCase().includes('không')) return false;
-      const dl = parseDateDDMMYYYY(dateStr);
-      if (!dl) return false;
-      const endOfDeadlineDay = dl + (24 * 60 * 60 * 1000) - 1;
-      return Date.now() > endOfDeadlineDay;
+    function taskDueVN(value) {
+      const s=String(value||'').trim();
+      const m=s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s|$)/);
+      const day=m?m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0'):(/^\d{4}-\d{2}-\d{2}(?:T|\s|$)/.test(s)?s.slice(0,10):'');
+      if(!day)return null;
+      const check=new Date(day+'T00:00:00Z');
+      if(!Number.isFinite(check.getTime())||check.toISOString().slice(0,10)!==day)return null;
+      return Date.parse(day+'T00:00:00+07:00')+86400000;
+    }
+    function isTaskExpired(dateStr) { const due=taskDueVN(dateStr); return due!==null && Date.now()>=due; }
+    function taskTimingLabel(a,due,now=Date.now()) {
+      if(due===null)return 'Không thời hạn';
+      if(!a.done)return now>=due?'Quá hạn chưa xong':'Còn hạn';
+      const t=typeof a.completedAt==='string'&&/^\d{4}-\d{2}-\d{2}T.*Z$/.test(a.completedAt)?Date.parse(a.completedAt):NaN;
+      if(!Number.isFinite(t)||t>now)return 'Đã xong (không rõ thời điểm)';
+      return t<due?'Đúng hạn':'Nộp trễ';
+    }
+    function taskTimingDetails(task) {
+      const due=taskDueVN(task.hanChot);if(due===null)return '';
+      const groups=new Map();const now=Date.now();
+      task.assignees.forEach(a=>{const label=taskTimingLabel(a,due,now);if(!groups.has(label))groups.set(label,[]);groups.get(label).push(a.hoTen||a.maHS);});
+      return '<details class="border rounded-lg px-2 py-1.5 mb-2 text-xs"><summary class="cursor-pointer font-bold">Chi tiết đúng hạn / quá hạn</summary>'+['Đúng hạn','Nộp trễ','Quá hạn chưa xong','Còn hạn','Đã xong (không rõ thời điểm)'].filter(k=>groups.has(k)).map(k=>'<div class="mt-1"><b>'+k+' ('+groups.get(k).length+'):</b> '+groups.get(k).map(hrEscape).join(', ')+'</div>').join('')+'</details>';
     }
 
     window.renderTasks = function() {
@@ -2752,6 +2782,7 @@ window.exportTKBAndNotesImages = async function() {
                   </div>
                 </div>
 
+                ${isManager ? taskTimingDetails(t) : ''}
                 ${isManager && submittedProofs.length > 0 ? `
                   <div class="text-xs bg-purple-50/70 p-2.5 rounded-xl border border-purple-200 mb-2">
                     <b class="font-bold text-purple-900 block mb-1"><i class="fa-solid fa-folder-open mr-1"></i> Minh chứng đã nộp (${submittedProofs.length}):</b>
@@ -4012,14 +4043,46 @@ window.exportTKBAndNotesImages = async function() {
     function hrEndText(p) { const d=new Date(p.end+'T00:00:00Z');d.setUTCDate(d.getUTCDate()-1);return hrDateText(d.toISOString().slice(0,10)); }
     function hrPeriodText(p) { return (p.kind==='week'?'Tuần ':'Tháng '+p.start.slice(5,7)+'/'+p.start.slice(0,4)+' • ')+hrDateText(p.start)+' – '+hrEndText(p); }
     function hrStatsLines(s) {
-      return [['Học sinh hiện tại',s.students],['Lượt cộng / trừ học tập',s.bonusCount+' / '+s.deductionCount],['Điểm cộng / trừ học tập',s.bonusPoints+' / '+s.deductionPoints],['Vi phạm / ghi nhận tốt',s.violations+' / '+s.good],['Nhiệm vụ trong kỳ',s.tasks],['Lượt đã xong / được giao',s.done+' / '+s.assigned],['Có minh chứng / yêu cầu',s.proofAttached+' / '+s.proofRequired],...(s.scope===null?[['Khoản thu tạo trong kỳ',s.fundItems],['Chi / thưởng khác (đ)',Number(s.expenses).toLocaleString('vi-VN')+' / '+Number(s.rewards).toLocaleString('vi-VN')]]:[])];
+      return [['Học sinh hiện tại',s.students],['Lượt cộng / trừ học tập',s.bonusCount+' / '+s.deductionCount],['Điểm cộng / trừ học tập',s.bonusPoints+' / '+s.deductionPoints],['Vi phạm / ghi nhận tốt',s.violations+' / '+s.good],['Nhiệm vụ trong kỳ',s.tasks],['Lượt đã xong / được giao',s.done+' / '+s.assigned],...(s.timing?[['Đúng hạn / nộp trễ',s.timing.onTime+' / '+s.timing.late],['Quá hạn chưa xong / còn hạn',s.timing.overdue+' / '+s.timing.pending],['Không rõ thời điểm / không hạn',s.timing.unknown+' / '+s.timing.noDeadline]]:[]),['Có minh chứng / yêu cầu',s.proofAttached+' / '+s.proofRequired],...(s.scope===null?[['Khoản thu tạo trong kỳ',s.fundItems],['Chi / thưởng khác (đ)',Number(s.expenses).toLocaleString('vi-VN')+' / '+Number(s.rewards).toLocaleString('vi-VN')]]:[])];
     }
-    const hrStatsNote = 'Nhiệm vụ tính theo hạn chót (không có hạn thì theo ngày tạo); trạng thái hoàn thành tại lúc thống kê, chưa xác định đúng hạn hoặc minh chứng đã được duyệt. Số liệu tổ theo thành viên hiện tại. Điểm học tập và nề nếp thống kê riêng.';
+    const hrStatsNote = 'Nhiệm vụ tính theo hạn chót hiện tại (không có hạn thì theo ngày tạo); hết hạn lúc 24h theo giờ Việt Nam. Dữ liệu cũ đã xong nhưng thiếu thời điểm: không rõ. Số liệu tính theo lượt giao, tại lúc thống kê; tổ theo thành viên hiện tại. Minh chứng tính theo file đã nộp.';
+    function renderHrTiming(rows) {
+      const panel=hrEl('hrTimingDetail');
+      panel.classList.remove('hidden');
+      const sorted=[...(rows||[])].sort((a,b)=>b.overdue-a.overdue||b.late-a.late||a.name.localeCompare(b.name,'vi'));
+      const heads=['Học sinh','Đúng hạn','Nộp trễ','Quá hạn chưa xong','Còn hạn','Không rõ','Không hạn'];
+      hrEl('hrTimingStudents').innerHTML=sorted.length?'<table class="w-full text-left text-xs whitespace-nowrap"><thead class="bg-slate-100"><tr>'+heads.map((h,i)=>'<th class="p-2 '+(i?'text-center':'')+'">'+hrEscape(h)+'</th>').join('')+'</tr></thead><tbody>'+sorted.map(r=>'<tr class="border-t"><td class="p-2 font-semibold">'+hrEscape(r.name)+'</td>'+['onTime','late','overdue','pending','unknown','noDeadline'].map(k=>'<td class="p-2 text-center '+(r[k]&&k==='overdue'?'font-bold text-red-700':r[k]&&k==='onTime'?'font-bold text-emerald-700':'')+'">'+hrEscape(r[k]||'–')+'</td>').join('')+'</tr>').join('')+'</tbody></table>':'<p class="text-slate-500">Không có nhiệm vụ trong kỳ.</p>';
+    }
+    window.renderHrSupport = function() {
+      if (!hrData?.access.admin) return;
+      const filter=hrEl('hrSupportFilter').value;
+      const fold=v=>String(v||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d');
+      const q=fold(hrEl('hrSupportSearch').value.trim());
+      const rows=hrData.supportStudents||[];
+      const visible=rows.filter(r=>{
+        const match=!q||fold(r.name+' '+r.id+' tổ '+(r.group||'')).includes(q);
+        return match&&(filter==='all'||(filter==='positive'&&r.positive>0)||(filter==='attention'&&(r.deduction||r.violations||r.late||r.overdue.length))||(filter==='overdue'&&r.overdue.length));
+      });
+      hrEl('hrSupportCount').textContent='('+rows.length+' HS có ghi nhận)';
+      const heads=['Học sinh','Ghi nhận tốt','Trừ học tập','Vi phạm','Nộp trễ','Quá hạn chưa xong'];
+      hrEl('hrSupportRows').innerHTML=visible.length?'<table class="w-full text-left text-xs"><thead class="bg-slate-100"><tr>'+heads.map((h,i)=>'<th class="p-2 '+(i?'text-center':'')+'">'+hrEscape(h)+'</th>').join('')+'</tr></thead><tbody>'+visible.map(r=>'<tr class="border-t align-top"><td class="p-2 font-semibold">'+hrEscape(r.name)+'<div class="text-slate-500 font-normal">'+(r.group?'Tổ '+hrEscape(r.group):'Chưa phân tổ')+'</div></td>'+[r.positive,r.deduction,r.violations,r.late].map((n,i)=>'<td class="p-2 text-center '+(n?(i?'text-amber-700':'text-emerald-700'):'text-slate-400')+'">'+hrEscape(n||'–')+'</td>').join('')+'<td class="p-2 text-center">'+(r.overdue.length?'<details><summary class="cursor-pointer font-bold text-red-700">'+r.overdue.length+'</summary><div class="text-left space-y-1 mt-1">'+r.overdue.map(t=>'<div>'+hrEscape(t.title)+' • '+hrEscape(hrDateText(t.deadline))+'</div>').join('')+'</div></details>':'–')+'</td></tr>').join('')+'</tbody></table>':'<p class="text-slate-500 py-2">Không có ghi nhận phù hợp.</p>';
+    };
+    function renderHrPrevious(res) {
+      hrEl('hrPreviousPanel').classList.remove('hidden');
+      hrEl('hrPreviousLabel').textContent=' • '+hrPeriodText(res.previous);
+      hrEl('hrPreviousRows').innerHTML=(res.previousPlans||[]).map(r=>'<div class="border rounded-lg p-2"><b>'+hrEscape(r.author_name)+' – '+hrEscape(hrRole(r.author_role))+'</b><div class="whitespace-pre-wrap mt-1">'+hrEscape(r.plan)+'</div></div>').join('')||'<p class="text-slate-500">Kỳ trước chưa có kế hoạch được duyệt.</p>';
+    }
+    function clearHrExtras() {
+      for(const id of ['hrSupportPanel','hrPreviousPanel']){hrEl(id).classList.add('hidden');hrEl(id).open=false;}
+      for(const id of ['hrSupportRows','hrSupportCount','hrPreviousRows','hrPreviousLabel'])hrEl(id).textContent='';
+      hrEl('hrSupportFilter').value='all';hrEl('hrSupportSearch').value='';
+    }
     function resetHomeroom() {
-      hrData=null;hrRequest++;hrBusy=false;hrDirty=false;
+      hrData=null;hrRequest++;hrBusy=false;hrDirty=false;clearHrExtras();
       ['hrStats','hrReports','hrProgress','hrStatus','hrPeriod','hrStatsNote','hrFeedback','hrOwnStatus'].forEach(id=>{hrEl(id).textContent='';});
       Object.values(hrFields).forEach(id=>hrEl(id).value='');
-      ['hrForm','hrAdmin'].forEach(id=>hrEl(id).classList.add('hidden'));
+      ['hrForm','hrAdmin','hrTimingDetail'].forEach(id=>hrEl(id).classList.add('hidden'));
+      hrEl('hrTimingStudents').textContent='';hrEl('hrTimingDetail').open=false;
       hrEl('hrDate').value='';hrEl('hrKind').value='week';
     }
     Object.values(hrFields).forEach(id=>hrEl(id).addEventListener('input',()=>{hrDirty=true;}));
@@ -4037,9 +4100,9 @@ window.exportTKBAndNotesImages = async function() {
     window.loadHomeroom = async function(force=false) {
       if (!hrCanAccess() || hrBusy) return;
       if(!force&&!hrConfirmDiscard())return;
-      const seq=++hrRequest, token=getAuthToken();hrDirty=false;hrData=null;
+      const seq=++hrRequest, token=getAuthToken();hrDirty=false;hrData=null;clearHrExtras();
       hrEl('hrStatus').textContent='Đang tổng hợp số liệu...';hrEl('hrStats').textContent='';hrEl('hrPeriod').textContent='';hrEl('hrStatsNote').textContent='';
-      hrEl('hrForm').classList.add('hidden');hrEl('hrAdmin').classList.add('hidden');
+      hrEl('hrForm').classList.add('hidden');hrEl('hrAdmin').classList.add('hidden');hrEl('hrTimingDetail').classList.add('hidden');hrEl('hrTimingStudents').textContent='';
       if(!hrEl('hrDate').value)hrEl('hrDate').value=hrToday();
       try {
         const res=await actions.getHomeroomReport(hrEl('hrKind').value,hrEl('hrDate').value,token);
@@ -4048,6 +4111,9 @@ window.exportTKBAndNotesImages = async function() {
         hrData=res;hrEl('hrDate').value=res.period.start;hrEl('hrPeriod').textContent=hrPeriodText(res.period)+' • '+(res.access.group?'Tổ '+res.access.group:'Toàn lớp');
         hrEl('hrStatus').textContent='Đã tải dữ liệu';hrEl('hrStatsNote').textContent=hrStatsNote;
         hrEl('hrStats').innerHTML=hrStatsLines(res.stats).map(([k,v])=>`<div class="border bg-slate-50 rounded-lg p-2"><div class="text-slate-500">${hrEscape(k)}</div><div class="font-extrabold text-sm text-slate-800">${hrEscape(v)}</div></div>`).join('');
+        renderHrTiming(res.timingStudents);
+        renderHrPrevious(res);
+        if(res.access.admin){hrEl('hrSupportPanel').classList.remove('hidden');window.renderHrSupport();}
         const own=res.reports.find(r=>r.author_id===res.author);const editable=!own||['draft','returned'].includes(own.status);
         hrEl('hrForm').classList.remove('hidden');hrEl('hrFormTitle').textContent=res.access.admin?'Nhận xét và kế hoạch của GVCN':'Báo cáo của tôi';
         hrEl('hrOwnStatus').textContent=own?hrLabels[own.status]:'Chưa nộp';hrEl('hrFeedback').textContent=own?.feedback||'';hrEl('hrFeedback').classList.toggle('hidden',!own?.feedback);
@@ -4087,6 +4153,7 @@ window.exportTKBAndNotesImages = async function() {
       const r=hrData;const approved=r.reports.filter(x=>x.status==='approved');
       if(!approved.length)return alert('Chưa có báo cáo được duyệt.');
       const lines=[['BÁO CÁO '+(r.period.kind==='week'?'TUẦN':'THÁNG')+' – CÔNG TÁC CHỦ NHIỆM',true,true], [String(appData.appConfig?.headerSlogan||'').split(' - ')[0],true,true],[hrPeriodText(r.period),false,true],['I. THỐNG KÊ TẠI THỜI ĐIỂM XUẤT',true],...hrStatsLines(r.stats).map(([k,v])=>[k+': '+v]),[hrStatsNote],['II. BÁO CÁO ĐÃ DUYỆT',true]];
+      if(r.timingStudents?.length){const insertAt=lines.length-1;lines.splice(insertAt,0,['Tiến độ theo học sinh (đúng hạn / nộp trễ / quá hạn chưa xong / còn hạn / không rõ / không hạn)',true],...r.timingStudents.map(s=>[s.name+': '+[s.onTime,s.late,s.overdue,s.pending,s.unknown,s.noDeadline].join(' / ')]));}
       for(const item of approved){lines.push([item.author_name+' – '+hrRole(item.author_role),true]);for(const [i,k] of Object.keys(hrFields).entries()){lines.push([['Ưu điểm, kết quả','Hạn chế','Kế hoạch kỳ tiếp theo','Kiến nghị'][i]+':',true]);String(item[k]||'—').split('\n').forEach(t=>lines.push([t]));}if(item.feedback)lines.push(['Phản hồi GVCN: '+item.feedback]);if(item.stats?.capturedAt){lines.push(['Số liệu lưu lúc nộp báo cáo:',true],...hrStatsLines(item.stats).map(([k,v])=>[k+': '+v]));}}
       lines.push(['III. XÁC NHẬN',true],['Giáo viên chủ nhiệm (ký, ghi rõ họ tên)',true,true]);
       const xml=v=>hrEscape(String(v||'').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,''));
