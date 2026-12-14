@@ -387,7 +387,9 @@ export async function createTaskWithFile(formObj, fileData, authToken) {
       ...a,
       reqProof,
       proofCode: pCode,
-      proofUrl: a.proofUrl || ''
+      done: false,
+      proofUrl: '',
+      completedAt: null
     }));
 
     await supabase.from('cong_viec').insert({
@@ -474,11 +476,16 @@ export async function createTaskWithFile(formObj, fileData, authToken) {
 
 export async function toggleTaskStatus(taskId, username, isDone, authToken, proofFileData = null) {
   try {
-    enforceRole(authToken, 'ANY');
-    const { data: task } = await supabase.from('cong_viec').select('danh_sach_hs').eq('id', String(taskId)).single();
+    const actor = tokenUsername(authToken);
+    if (actor !== String(username || '').trim().toLowerCase() || typeof isDone !== 'boolean') throw new Error('Chỉ được xác nhận nhiệm vụ của chính mình.');
+    const { data: task, error: readError } = await supabase.from('cong_viec').select('danh_sach_hs').eq('id', String(taskId)).single();
+    if (readError) throw readError;
     if (!task) return { success: false, message: 'Không tìm thấy ID công việc' };
 
     const rawList = task.danh_sach_hs || [];
+    const own = rawList.find(a => String(a.maHS).trim().toLowerCase() === actor);
+    if (!own) throw new Error('Nhiệm vụ không được giao cho tài khoản này.');
+    if (own.done === isDone) return { success: true };
     const reqProof = !!(rawList[0] && rawList[0].reqProof);
     const proofCode = (rawList[0] && rawList[0].proofCode) ? String(rawList[0].proofCode).trim() : 'MC';
 
@@ -516,19 +523,23 @@ export async function toggleTaskStatus(taskId, username, isDone, authToken, proo
       }
     }
 
-    const assignees = rawList.map(a => {
-      if (String(a.maHS).toLowerCase() === String(username).toLowerCase()) {
-        return {
-          ...a,
-          done: isDone,
-          proofUrl: isDone ? (uploadedProofUrl || a.proofUrl || '') : ''
-        };
-      }
-      return a;
-    });
-
-    await supabase.from('cong_viec').update({ danh_sach_hs: assignees }).eq('id', String(taskId));
-    return { success: true };
+    const completedAt = isDone ? new Date().toISOString() : null;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const { data: latest, error: latestError } = await supabase.from('cong_viec').select('danh_sach_hs').eq('id', String(taskId)).single();
+      if (latestError) throw latestError;
+      const list = latest?.danh_sach_hs || [];
+      const item = list.find(a => String(a.maHS).trim().toLowerCase() === actor);
+      if (!item) throw new Error('Nhiệm vụ không còn được giao cho tài khoản này.');
+      if (item.done === isDone) return { success: true };
+      if (isDone && (list[0]?.reqProof || item.reqProof) && !uploadedProofUrl) throw new Error('Nhiệm vụ yêu cầu minh chứng. Vui lòng tải lại và nộp file.');
+      const next = list.map(a => String(a.maHS).trim().toLowerCase() === actor ? {
+        ...a, done: isDone, completedAt, proofUrl: isDone ? (uploadedProofUrl || a.proofUrl || '') : ''
+      } : a);
+      const { data: changed, error } = await supabase.from('cong_viec').update({ danh_sach_hs: next }).eq('id', String(taskId)).eq('danh_sach_hs', JSON.stringify(list)).select('id');
+      if (error) throw error;
+      if (changed?.length) return { success: true };
+    }
+    throw new Error('Có nhiều học sinh đang cập nhật. Vui lòng thử lại.');
   } catch (err) { return { success: false, message: err.message }; }
 }
 
@@ -537,20 +548,24 @@ export async function updateTaskDetails(taskObj, authToken) {
     enforceRole(authToken, 'MANAGER');
     const reqProof = !!taskObj.requireProof;
     const pCode = String(taskObj.proofCode || '').trim();
-    const assigneesWithMeta = (taskObj.assignees || []).map(a => ({
-      ...a,
-      reqProof,
-      proofCode: pCode
-    }));
-
-    await supabase.from('cong_viec').update({
-      tieu_de: taskObj.tieuDe,
-      noi_dung: taskObj.noiDung,
-      link_dinh_kem: taskObj.link || '',
-      han_chot: taskObj.hanChot || 'Không thời hạn',
-      danh_sach_hs: assigneesWithMeta
-    }).eq('id', String(taskObj.id));
-    return { success: true };
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const { data: task, error: readError } = await supabase.from('cong_viec').select('danh_sach_hs').eq('id', String(taskObj.id)).single();
+      if (readError) throw readError;
+      const previous = task?.danh_sach_hs || [];
+      const old = new Map(previous.map(a => [String(a.maHS).trim().toLowerCase(), a]));
+      const assigneesWithMeta = (taskObj.assignees || []).map(a => {
+        const saved = old.get(String(a.maHS).trim().toLowerCase());
+        return { ...a, ...saved, maHS: a.maHS, hoTen: a.hoTen, reqProof, proofCode: pCode,
+          done: saved?.done === true, proofUrl: saved?.proofUrl || '', completedAt: saved?.completedAt || null };
+      });
+      const { data: changed, error } = await supabase.from('cong_viec').update({
+        tieu_de: taskObj.tieuDe, noi_dung: taskObj.noiDung, link_dinh_kem: taskObj.link || '',
+        han_chot: taskObj.hanChot || 'Không thời hạn', danh_sach_hs: assigneesWithMeta
+      }).eq('id', String(taskObj.id)).eq('danh_sach_hs', JSON.stringify(previous)).select('id');
+      if (error) throw error;
+      if (changed?.length) return { success: true };
+    }
+    throw new Error('Nhiệm vụ đang được cập nhật. Vui lòng thử lại.');
   } catch (err) { return { success: false, message: err.message }; }
 }
 
@@ -835,6 +850,17 @@ function reportDate(value) {
   return Number.isFinite(d.getTime()) && d.toISOString().slice(0,10) === iso ? iso : '';
 }
 
+function taskTiming(assignment, deadline, now = Date.now()) {
+  const day = reportDate(deadline);
+  const due = day ? Date.parse(day + 'T00:00:00+07:00') + 86400000 : null;
+  if (due === null) return 'noDeadline';
+  if (assignment.done !== true) return now >= due ? 'overdue' : 'pending';
+  const raw = assignment.completedAt;
+  const completed = typeof raw === 'string' && /^\d{4}-\d{2}-\d{2}T.*Z$/.test(raw) ? Date.parse(raw) : NaN;
+  if (!Number.isFinite(completed) || completed > now) return 'unknown';
+  return completed < due ? 'onTime' : 'late';
+}
+
 async function reportRows(table, fields) {
   const rows = [];
   for (let offset=0; ; offset+=500) {
@@ -862,6 +888,11 @@ async function reportStats(period, access) {
   const b = bonus.filter(matches), v = vp.filter(matches);
   const sum = (rows, pred) => Math.round(rows.filter(pred).reduce((n,r)=>n+Math.abs(Number(r.diem)||0),0)*100)/100;
   const stats = { students: ids.size, bonusCount:b.filter(r=>Number(r.diem)>0).length, deductionCount:b.filter(r=>Number(r.diem)<0).length, bonusPoints:sum(b,r=>Number(r.diem)>0), deductionPoints:sum(b,r=>Number(r.diem)<0), violations:v.filter(r=>r.loai==='TRU').length, good:v.filter(r=>r.loai==='CONG').length, tasks:0, assigned:0, done:0, proofRequired:0, proofAttached:0, expenses:0, rewards:0, fundItems:0, scope:access.group, capturedAt:new Date().toISOString() };
+  const timingKeys = ['onTime','late','overdue','pending','unknown','noDeadline'];
+  const timing = Object.fromEntries(timingKeys.map(k=>[k,0]));
+  const studentMap = new Map(students.map(u=>[key(u.username),u.ho_ten]));
+  const timingByStudent = new Map();
+  const now = Date.now();
   for (const t of tasks) {
     if (!inPeriod(reportDate(t.han_chot) || t.ngay_tao)) continue;
     const all = Array.isArray(t.danh_sach_hs) ? t.danh_sach_hs : [];
@@ -870,6 +901,11 @@ async function reportStats(period, access) {
     stats.tasks++;
     for (const a of list) {
       stats.assigned++;
+      const state = taskTiming(a,t.han_chot,now);
+      timing[state]++;
+      const studentId = key(a.maHS);
+      if (!timingByStudent.has(studentId)) timingByStudent.set(studentId,{ id:studentId,name:String(studentMap.get(studentId)||a.hoTen||a.maHS||''),...Object.fromEntries(timingKeys.map(k=>[k,0])) });
+      timingByStudent.get(studentId)[state]++;
       if (a.done === true) stats.done++;
       if (all[0]?.reqProof || a.reqProof) { stats.proofRequired++; if (a.done === true && String(a.proofUrl || '').trim()) stats.proofAttached++; }
     }
@@ -880,7 +916,9 @@ async function reportStats(period, access) {
     if (f.loai==='THU') stats.fundItems++;
   }
   const expected = students.filter(u=> { try { reportAccess(u); return true; } catch { return false; } }).map(u=>({id:key(u.username),name:u.ho_ten,role:reportAccess(u).role}));
-  return {stats, expected};
+  stats.timing = timing;
+  const timingStudents = Array.from(timingByStudent.values()).sort((a,b)=>a.name.localeCompare(b.name,'vi'));
+  return {stats, expected, timingStudents};
 }
 
 export async function getHomeroomReport(kind, start, authToken) {
@@ -891,7 +929,7 @@ export async function getHomeroomReport(kind, start, authToken) {
     if (!access.admin) query = query.eq('author_id',author);
     const [{data,error}, totals] = await Promise.all([query,reportStats(period,access)]);
     if (error) throw error;
-    return {success:true, period, access, author, reports:data||[], stats:totals.stats, expected:access.admin ? totals.expected : []};
+    return {success:true, period, access, author, reports:data||[], stats:totals.stats, timingStudents:totals.timingStudents, expected:access.admin ? totals.expected : []};
   } catch(e) { return {success:false,message:e.message}; }
 }
 
