@@ -5,6 +5,57 @@ import * as actions from '../actions';
 import { scanTKBLocally } from './tkb-ocr';
 
 const RAW_BODY_HTML = `
+
+  <style>
+    #studentManagerCard { min-width: 0; padding: 12px; }
+    #studentManagerScroll { width: 100%; max-width: 100%; overflow: auto; max-height: 64vh; max-height: 64dvh; overscroll-behavior: contain; }
+    #studentManagerTable { width: 100%; min-width: 800px; border-collapse: separate; border-spacing: 0; font-size: 12px; }
+    #studentManagerTable th { position: sticky; top: 0; z-index: 1; background: #19376d; color: white; text-align: left; }
+    #studentManagerTable th, #studentManagerTable td { padding: 7px 8px; vertical-align: middle; }
+    #studentManagerTable th:first-child, #studentManagerTable td:first-child { text-align: center; width: 52px; white-space: nowrap; }
+    #studentManagerTable tbody tr { cursor: pointer; }
+    #studentManagerTable tbody tr:hover { background: #eff6ff; }
+    #studentManagerTable .student-name-button { display: block; width: 100%; text-align: left; padding: 0; border: 0; background: transparent; font-weight: 700; color: #1e3a8a; cursor: pointer; overflow-wrap: anywhere; }
+    #studentManagerTable .student-name-button:hover { text-decoration: underline; }
+    #studentManagerTable .student-name-button:focus-visible { outline: 2px solid #2563eb; outline-offset: 3px; }
+    #studentManagerTable .student-sub { display: block; font-size: 11px; color: #64748b; font-weight: 500; margin-top: 1px; }
+    #studentManagerTable .student-name-cell { min-width: 142px; }
+    #studentManagerTable .student-team-cell { min-width: 55px; white-space: nowrap; }
+    #studentManagerTable .student-role-cell { min-width: 92px; }
+    #studentManagerTable .student-email-cell { max-width: 235px; overflow-wrap: anywhere; }
+    #studentManagerTable .student-contact-cell { white-space: nowrap; }
+    #studentManagerCard #searchStudentInput { width: 100%; max-width: 260px; }
+    #editStudentModal { box-sizing: border-box; padding: 10px; overflow: hidden; overscroll-behavior: contain; }
+    #editStudentModal.hidden { display: none; }
+    #editStudentModal:not(.hidden) { display: flex; align-items: center; justify-content: center; }
+    #editStudentPanel { box-sizing: border-box; width: 100%; max-width: 620px; max-height: calc(100vh - 20px); max-height: calc(100dvh - 20px); min-height: 0; display: flex; flex-direction: column; overflow: hidden; border-radius: 18px; background: #fff; }
+    #editStudentHeader, #editStudentFooter { flex: 0 0 auto; padding: 10px 14px; background: white; }
+    #editStudentHeader { display: flex; align-items: center; justify-content: space-between; gap: 8px; border-bottom: 1px solid #e2e8f0; }
+    #editStudentFooter { display: flex; justify-content: flex-end; gap: 8px; border-top: 1px solid #e2e8f0; padding-bottom: max(10px, env(safe-area-inset-bottom)); }
+    #editStudentBody { box-sizing: border-box; flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; padding: 12px 14px; display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 9px 12px; align-content: start; font-size: 12px; }
+    #editStudentBody > div, #editStudentBody > label { min-width: 0; }
+    #editStudentBody .student-full { grid-column: 1 / -1; }
+    #editStudentBody label:not(.student-leader) { display: block; margin-bottom: 3px; line-height: 1.25; }
+    #editStudentBody input:not([type=checkbox]), #editStudentBody select { box-sizing: border-box; width: 100%; min-width: 0; min-height: 36px; padding: 6px 9px; font-size: 13px; border-radius: 9px; }
+    #editStudentBody .student-leader { display: flex; align-items: center; gap: 7px; align-self: end; min-height: 36px; padding: 6px 8px; border-radius: 9px; }
+    #editStudentBody .student-leader input { flex: 0 0 auto; }
+    #editStudentHeader button, #editStudentFooter button { min-height: 36px; }
+    @media (max-width: 640px) {
+      #studentManagerCard { padding: 9px; }
+      #studentManagerTable th, #studentManagerTable td { padding: 6px; }
+      #studentManagerTable .student-name-cell { min-width: 130px; }
+      #studentManagerScroll { max-height: 58vh; max-height: 58dvh; }
+      #editStudentModal { padding: 6px; }
+      #editStudentPanel { max-height: calc(100vh - 12px); max-height: calc(100dvh - 12px); border-radius: 14px; }
+      #editStudentHeader, #editStudentFooter { padding-left: 10px; padding-right: 10px; }
+      #editStudentBody { padding: 9px 10px; gap: 8px; }
+      #editStudentBody input:not([type=checkbox]), #editStudentBody select { font-size: 16px; min-height: 40px; }
+      #editStudentFooter button { min-height: 42px; }
+    }
+    @media (max-width: 340px) {
+      #editStudentBody { grid-template-columns: minmax(0,1fr); }
+    }
+  </style>
   <!-- 1. MÀN HÌNH ĐĂNG NHẬP (FULL MÀN HÌNH ẢNH LỚP) -->
   <div id="loginSection" class="min-h-screen flex items-center justify-center md:justify-end bg-[#0a192f] bg-cover bg-center bg-no-repeat px-4 sm:px-12 md:px-20 py-8 relative transition-all duration-500">
     <!-- Lớp phủ tối nhẹ để làm nổi bật ảnh tập thể và khung đăng nhập -->
@@ -190,16 +241,16 @@ const RAW_BODY_HTML = `
             </div>
           </div>
 
-          <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-200 space-y-4">
+          <div id="studentManagerCard" class="bg-white rounded-2xl shadow-sm border border-slate-200 space-y-3">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b pb-3">
               <div>
                 <h3 class="font-extrabold text-base sm:text-lg text-slate-800 flex items-center gap-2">
                   <i class="fa-solid fa-users-gear text-blue-600"></i> Quản Lý Thông Tin & Phân Quyền Học Sinh
                 </h3>
-                <p class="text-xs text-slate-400">Sửa thông tin, phân tổ và phân quyền cán sự</p>
+                <p class="text-xs text-slate-400">Bấm tên học sinh để sửa. Tích ô để phân tổ.</p>
               </div>
               <div class="flex items-center gap-2">
-                <input type="text" id="searchStudentInput" onkeyup="filterStudentTable()" placeholder="🔍 Tìm kiếm học sinh..." class="p-2 border rounded-xl text-xs bg-slate-50 outline-none w-56">
+                <input type="text" id="searchStudentInput" oninput="filterStudentTable()" placeholder="🔍 Tìm kiếm học sinh..." class="p-2 border rounded-xl text-xs bg-slate-50 outline-none w-full">
               </div>
             </div>
 
@@ -209,22 +260,18 @@ const RAW_BODY_HTML = `
               <button id="btnAssignGroups" onclick="assignSelectedGroups()" class="bg-blue-600 text-white font-bold px-3 py-2 rounded-xl">Phân tổ cho HS đã chọn</button>
               <span id="groupSummary" class="text-slate-500"></span>
             </div>
-            <div class="overflow-x-auto">
-              <table class="min-w-full divide-y divide-slate-200 text-xs text-left">
-                <thead class="bg-[#19376D] text-white font-bold uppercase text-[11px]">
+            <div class="text-[11px] text-slate-500">Cuộn ngang để xem thông tin liên hệ; cuộn dọc để xem thêm học sinh.</div>
+            <div id="studentManagerScroll" class="rounded-xl border border-slate-200" tabindex="0" role="region" aria-label="Danh sách học sinh có thể cuộn">
+              <table id="studentManagerTable" class="divide-y divide-slate-200 text-left">
+                <thead class="font-bold uppercase text-[11px]">
                   <tr>
-                    <th class="p-3 text-center w-10"><input type="checkbox" id="groupSelectAll" onchange="selectGroupStudents(this.checked)" title="Chọn học sinh đang hiển thị"> STT</th>
-                    <th class="p-3">Mã HS</th>
-                    <th class="p-3">Mật Khẩu</th>
-                    <th class="p-3">Họ và Tên</th>
-                    <th class="p-3 text-center">Giới Tính</th>
-                    <th class="p-3 text-center">Ngày Sinh</th>
-                    <th class="p-3 text-center">Số HS</th>
-                    <th class="p-3 text-center">Số PH</th>
-                    <th class="p-3">Email Học Sinh</th>
-                    <th class="p-3 text-center">Tổ</th>
-                    <th class="p-3 text-center">Chức Vụ</th>
-                    <th class="p-3 text-center w-24">Thao Tác</th>
+                    <th><input type="checkbox" id="groupSelectAll" onchange="selectGroupStudents(this.checked)" title="Chọn học sinh đang hiển thị"> STT</th>
+                    <th>Họ tên / Mã HS</th>
+                    <th>Tổ</th>
+                    <th>Chức vụ</th>
+                    <th>Giới tính / Ngày sinh</th>
+                    <th>Điện thoại HS / PH</th>
+                    <th>Email</th>
                   </tr>
                 </thead>
                 <tbody id="studentManagerTableBody" class="divide-y divide-slate-100"></tbody>
@@ -972,71 +1019,38 @@ const RAW_BODY_HTML = `
   </div>
 
   <!-- MODAL SỬA THÔNG TIN HỌC SINH -->
-  <div id="editStudentModal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 z-50">
-    <div class="bg-white rounded-3xl p-6 w-full max-w-md shadow-2xl text-left">
-      <div class="flex justify-between items-center pb-3 border-b mb-4">
-        <h3 class="font-bold text-slate-800 text-base flex items-center gap-2"><i class="fa-solid fa-user-pen text-blue-600"></i> Sửa Thông Tin Học Sinh</h3>
-        <button onclick="closeEditStudentModal()" class="text-slate-400 hover:text-slate-600 text-xl"><i class="fa-solid fa-xmark"></i></button>
+  <div id="editStudentModal" class="hidden fixed inset-0 bg-black/60 backdrop-blur-sm z-50" role="dialog" aria-modal="true" aria-labelledby="editStudentTitle">
+    <div id="editStudentPanel" class="shadow-2xl text-left">
+      <div id="editStudentHeader">
+        <h3 id="editStudentTitle" class="font-bold text-slate-800 text-base"><i class="fa-solid fa-user-pen text-blue-600"></i> Sửa thông tin học sinh</h3>
+        <button type="button" onclick="closeEditStudentModal()" aria-label="Đóng" class="text-slate-500 hover:text-slate-700 px-2 text-xl"><i class="fa-solid fa-xmark"></i></button>
       </div>
-      <div class="space-y-3 text-xs">
-        <div>
-          <label class="block font-bold text-slate-600 uppercase mb-1">Mã Học Sinh</label>
-          <input type="text" id="edStudentMaHS" readonly class="w-full p-2.5 border rounded-xl bg-slate-100 font-mono font-bold text-slate-700 outline-none">
-        </div>
-        <div>
-          <label class="block font-bold text-slate-600 uppercase mb-1">Họ và Tên</label>
-          <input type="text" id="edStudentHoTen" class="w-full p-2.5 border rounded-xl outline-none focus:ring-2 focus:ring-blue-500 font-bold">
-        </div>
-        <div>
-          <label class="block font-bold text-slate-600 uppercase mb-1">Mật Khẩu</label>
-          <input type="text" id="edStudentPass" class="w-full p-2.5 border rounded-xl outline-none focus:ring-2 focus:ring-blue-500 font-mono">
-        </div>
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block font-bold text-slate-600 uppercase mb-1">Giới Tính</label>
-            <select id="edStudentGioiTinh" class="w-full p-2.5 border rounded-xl outline-none">
-              <option value="Nữ">Nữ</option>
-              <option value="Nam">Nam</option>
-            </select>
-          </div>
-          <div>
-            <label class="block font-bold text-slate-600 uppercase mb-1">Ngày Sinh</label>
-            <input type="text" id="edStudentNgaySinh" class="w-full p-2.5 border rounded-xl outline-none font-mono" placeholder="dd/mm/yyyy">
-          </div>
-        </div>
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="block font-bold text-slate-600 uppercase mb-1">Số ĐT Học Sinh</label>
-            <input type="text" id="edStudentSoHS" class="w-full p-2.5 border rounded-xl outline-none font-mono" placeholder="090...">
-          </div>
-          <div>
-            <label class="block font-bold text-slate-600 uppercase mb-1">Số ĐT Phụ Huynh</label>
-            <input type="text" id="edStudentSoPH" class="w-full p-2.5 border rounded-xl outline-none font-mono" placeholder="012...">
-          </div>
-        </div>
-        <div>
-          <label class="block font-bold text-slate-600 uppercase mb-1">Email Học Sinh (Nhận thông báo)</label>
-          <input type="email" id="edStudentEmail" class="w-full p-2.5 border rounded-xl outline-none font-mono" placeholder="hocsinh@gmail.com">
-        </div>
-        <div>
-          <label class="block font-bold text-slate-600 uppercase mb-1">Phân Quyền / Chức Vụ</label>
-          <select id="edStudentRole" class="w-full p-2.5 border rounded-xl outline-none font-bold text-blue-700 bg-blue-50">
-            <option value="STUDENT">Học sinh thông thường (STUDENT)</option>
-            <option value="LopTruong">Lớp Trưởng</option>
-            <option value="BiThu">Bí Thư</option>
-            <option value="LopPhoHocTap">Lớp Phó Học Tập</option>
-            <option value="LopPhoKyLuat">Lớp Phó Kỷ Luật / Trật Tự</option>
-            <option value="ThuQuy">Thủ Quỹ</option>
-          </select>
-        </div>
-        <div class="grid grid-cols-2 gap-3 items-end">
-          <div><label class="block font-bold text-slate-600 mb-1">Tổ</label><select id="edStudentGroup" class="w-full p-2.5 border rounded-xl"><option value="">Chưa phân tổ</option><option value="1">Tổ 1</option><option value="2">Tổ 2</option><option value="3">Tổ 3</option><option value="4">Tổ 4</option><option value="5">Tổ 5</option><option value="6">Tổ 6</option><option value="7">Tổ 7</option><option value="8">Tổ 8</option><option value="9">Tổ 9</option><option value="10">Tổ 10</option><option value="11">Tổ 11</option><option value="12">Tổ 12</option></select></div>
-          <label class="flex items-center gap-2 p-2.5 border rounded-xl bg-emerald-50 font-bold"><input type="checkbox" id="edStudentGroupLeader"> Tổ trưởng (kiêm nhiệm)</label>
-        </div>
+      <div id="editStudentBody">
+        <div><label for="edStudentMaHS" class="font-bold text-slate-600">Mã học sinh</label><input class="w-full p-2.5 border rounded-xl bg-slate-100 font-mono font-bold text-slate-700 outline-none" id="edStudentMaHS" readonly="" type="text"/></div>
+        <div><label for="edStudentPass" class="font-bold text-slate-600">Mật khẩu mới</label><input class="w-full p-2.5 border rounded-xl outline-none focus:ring-2 focus:ring-blue-500 font-mono" id="edStudentPass" placeholder="Để trống nếu không đổi" autocomplete="new-password" type="password"/></div>
+        <div class="student-full"><label for="edStudentHoTen" class="font-bold text-slate-600">Họ và tên</label><input class="w-full p-2.5 border rounded-xl outline-none focus:ring-2 focus:ring-blue-500 font-bold" id="edStudentHoTen" type="text"/></div>
+        <div><label for="edStudentGioiTinh" class="font-bold text-slate-600">Giới tính</label><select class="w-full p-2.5 border rounded-xl outline-none" id="edStudentGioiTinh">
+<option value="Nữ">Nữ</option>
+<option value="Nam">Nam</option>
+</select></div>
+        <div><label for="edStudentNgaySinh" class="font-bold text-slate-600">Ngày sinh</label><input class="w-full p-2.5 border rounded-xl outline-none font-mono" id="edStudentNgaySinh" placeholder="dd/mm/yyyy" type="text"/></div>
+        <div><label for="edStudentSoHS" class="font-bold text-slate-600">Số ĐT học sinh</label><input class="w-full p-2.5 border rounded-xl outline-none font-mono" id="edStudentSoHS" placeholder="090..." type="text"/></div>
+        <div><label for="edStudentSoPH" class="font-bold text-slate-600">Số ĐT phụ huynh</label><input class="w-full p-2.5 border rounded-xl outline-none font-mono" id="edStudentSoPH" placeholder="012..." type="text"/></div>
+        <div class="student-full"><label for="edStudentEmail" class="font-bold text-slate-600">Email học sinh (nhận thông báo)</label><input class="w-full p-2.5 border rounded-xl outline-none font-mono" id="edStudentEmail" placeholder="hocsinh@gmail.com" type="email"/></div>
+        <div class="student-full"><label for="edStudentRole" class="font-bold text-slate-600">Chức vụ</label><select class="w-full p-2.5 border rounded-xl outline-none font-bold text-blue-700 bg-blue-50" id="edStudentRole">
+<option value="STUDENT">Học sinh</option>
+<option value="LopTruong">Lớp Trưởng</option>
+<option value="BiThu">Bí Thư</option>
+<option value="LopPhoHocTap">Lớp Phó Học Tập</option>
+<option value="LopPhoKyLuat">Lớp Phó Kỷ Luật / Trật Tự</option>
+<option value="ThuQuy">Thủ Quỹ</option>
+</select></div>
+        <div><label for="edStudentGroup" class="font-bold text-slate-600">Tổ</label><select class="w-full p-2.5 border rounded-xl" id="edStudentGroup"><option value="">Chưa phân tổ</option><option value="1">Tổ 1</option><option value="2">Tổ 2</option><option value="3">Tổ 3</option><option value="4">Tổ 4</option><option value="5">Tổ 5</option><option value="6">Tổ 6</option><option value="7">Tổ 7</option><option value="8">Tổ 8</option><option value="9">Tổ 9</option><option value="10">Tổ 10</option><option value="11">Tổ 11</option><option value="12">Tổ 12</option></select></div>
+        <label class="student-leader border bg-emerald-50 font-bold text-slate-700"><input id="edStudentGroupLeader" type="checkbox"/> Tổ trưởng (kiêm nhiệm)</label>
       </div>
-      <div class="pt-4 border-t flex justify-end gap-2 mt-4">
-        <button onclick="closeEditStudentModal()" class="px-4 py-2 text-slate-600 rounded-xl font-semibold text-xs">Hủy</button>
-        <button onclick="submitEditStudent()" id="btnSubmitEditStudent" class="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs shadow transition">Lưu Thay Đổi</button>
+      <div id="editStudentFooter">
+        <button type="button" onclick="closeEditStudentModal()" class="px-4 py-2 text-slate-600 rounded-xl font-semibold text-xs">Hủy</button>
+        <button type="button" onclick="submitEditStudent()" id="btnSubmitEditStudent" class="px-5 py-2 bg-blue-600 hover:bg-blue-700 text-white font-bold rounded-xl text-xs shadow transition">Lưu thay đổi</button>
       </div>
     </div>
   </div>
@@ -1715,26 +1729,28 @@ export default function FullAppPage() {
       const tbody = document.getElementById('studentManagerTableBody');
       if (!tbody) return;
       if (String(currentUser?.role || '').toLowerCase() !== 'admin') { tbody.innerHTML = ''; return; }
-      tbody.innerHTML = appData.students.map((s, idx) => `
-        <tr class="hover:bg-slate-50 transition" data-group="${s.toSo || ''}">
-          <td class="p-3 text-center font-bold text-slate-400"><input type="checkbox" class="group-student-select" data-index="${idx}" ${s.isToTruong ? 'disabled title="Bỏ chức danh tổ trưởng trước khi chuyển tổ"' : ''}> ${idx + 1}</td>
-          <td class="p-3 font-mono font-bold text-blue-700">${s.maHS}</td>
-          <td class="p-3 font-mono text-slate-600 bg-slate-50/50">${s.password}</td>
-          <td class="p-3 font-bold text-slate-800">${s.hoTen}</td>
-          <td class="p-3 text-center"><span class="px-2 py-0.5 rounded text-[11px] ${s.gioiTinh === 'Nam' ? 'bg-blue-100 text-blue-700 font-bold' : 'bg-pink-100 text-pink-700 font-bold'}">${s.gioiTinh || '---'}</span></td>
-          <td class="p-3 text-center font-medium text-slate-600">${s.ngaySinh || '---'}</td>
-          <td class="p-3 text-center font-mono font-semibold text-blue-600">${s.soHS || '---'}</td>
-          <td class="p-3 text-center font-mono font-semibold text-emerald-600">${s.soPH || '---'}</td>
-          <td class="p-3 font-mono text-slate-600">${s.email || '---'}</td>
-          <td class="p-3 text-center font-bold">${s.toSo ? 'Tổ ' + s.toSo : '—'}</td>
-          <td class="p-3 text-center"><span class="px-2.5 py-1 rounded-xl text-xs font-extrabold ${s.role === 'STUDENT' ? 'bg-slate-100 text-slate-600' : 'bg-emerald-100 text-emerald-800'}">${s.role === 'STUDENT' && s.isToTruong ? 'Tổ trưởng' : s.role}</span>${s.isToTruong && s.role !== 'STUDENT' ? '<span class="block text-emerald-700 font-bold mt-1">Tổ trưởng</span>' : ''}</td>
-          <td class="p-3 text-center">
-            <button onclick="openEditStudentModal('${s.maHS}')" class="px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl font-bold text-xs shadow transition">
-              <i class="fa-solid fa-user-pen"></i> Sửa
-            </button>
-          </td>
-        </tr>
-      `).join('');
+      const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+      const roleNames = {student:'Học sinh',loptruong:'Lớp trưởng',bithu:'Bí thư',lopphohoctap:'LP học tập',lopphokyluat:'LP kỷ luật',thuquy:'Thủ quỹ'};
+      tbody.innerHTML = appData.students.map((s, idx) => {
+        const role = String(s.role || 'STUDENT').toLowerCase();
+        const roleText = role === 'student' && s.isToTruong ? 'Tổ trưởng' : (roleNames[role] || s.role || 'Học sinh');
+        return `
+        <tr class="transition" data-group="${esc(s.toSo || '')}" data-student-index="${idx}">
+          <td class="font-bold text-slate-400"><input type="checkbox" class="group-student-select" data-index="${idx}" aria-label="Chọn ${esc(s.hoTen)}" ${s.isToTruong ? 'disabled title="Bỏ chức danh tổ trưởng trước khi chuyển tổ"' : ''}> ${idx + 1}</td>
+          <td class="student-name-cell"><button type="button" class="student-name-button" title="Sửa thông tin học sinh">${esc(s.hoTen)}</button><span class="student-sub">${esc(s.maHS)}</span></td>
+          <td class="student-team-cell font-bold">${s.toSo ? 'Tổ ' + esc(s.toSo) : '—'}</td>
+          <td class="student-role-cell"><span class="font-semibold ${role === 'student' && !s.isToTruong ? 'text-slate-600' : 'text-emerald-800'}">${esc(roleText)}</span>${s.isToTruong && role !== 'student' ? '<span class="student-sub">Tổ trưởng</span>' : ''}</td>
+          <td><span>${esc(s.gioiTinh || '—')}</span><span class="student-sub">${esc(s.ngaySinh || '—')}</span></td>
+          <td class="student-contact-cell"><span class="text-blue-700">HS: ${esc(s.soHS || '—')}</span><span class="student-sub">PH: ${esc(s.soPH || '—')}</span></td>
+          <td class="student-email-cell text-slate-600">${esc(s.email || '—')}</td>
+        </tr>`;
+      }).join('');
+      tbody.onclick = event => {
+        const row = event.target.closest('tr[data-student-index]');
+        if (!row || !tbody.contains(row) || event.target.closest('input, select, label, a') || event.target.closest('td:first-child')) return;
+        const student = appData.students[Number(row.dataset.studentIndex)];
+        if (student) window.openEditStudentModal(student.maHS);
+      };
       document.getElementById('groupSelectAll').checked = false;
       const assigned = appData.students.filter(s => s.toSo).length;
       const leaders = appData.students.filter(s => s.isToTruong).length;
@@ -1767,13 +1783,15 @@ export default function FullAppPage() {
       const keyword = document.getElementById('searchStudentInput').value.toLowerCase().trim();
       const rows = document.querySelectorAll('#studentManagerTableBody tr');
       rows.forEach(r => {
-        const text = r.innerText.toLowerCase();
+        const student = appData.students[Number(r.dataset.studentIndex)];
+        const text = (r.textContent + " " + (student?.role || "")).toLowerCase();
         r.style.display = text.includes(keyword) && (group === 'all' || r.dataset.group === group) ? '' : 'none';
         if (r.style.display === 'none') { const cb = r.querySelector('.group-student-select'); if (cb) cb.checked = false; }
       });
     };
 
     window.openEditStudentModal = function(maHS) {
+      if (String(currentUser?.role || '').toLowerCase() !== 'admin') return;
       const s = appData.students.find(x => x.maHS === maHS);
       if (!s) return;
       document.getElementById('edStudentMaHS').value = s.maHS;
@@ -1788,6 +1806,7 @@ export default function FullAppPage() {
       document.getElementById('edStudentGroup').value = s.toSo || '';
       document.getElementById('edStudentGroupLeader').checked = !!s.isToTruong;
       document.getElementById('editStudentModal').classList.remove('hidden');
+      document.getElementById('editStudentBody').scrollTop = 0;
     };
 
     window.closeEditStudentModal = function() {
@@ -1815,12 +1834,16 @@ export default function FullAppPage() {
       btn.disabled = true;
 
       window.google.script.run.withSuccessHandler(res => {
-        btn.innerText = 'Lưu Thay Đổi';
+        btn.innerText = 'Lưu thay đổi';
         btn.disabled = false;
         if (res.success) {
           window.closeEditStudentModal();
           window.loadData();
         } else alert('Lỗi: ' + res.message);
+      }).withFailureHandler(err => {
+        btn.innerText = 'Lưu thay đổi';
+        btn.disabled = false;
+        alert(err?.message || 'Không lưu được thông tin học sinh.');
       }).updateStudentAccount(obj, getAuthToken());
     };
 
