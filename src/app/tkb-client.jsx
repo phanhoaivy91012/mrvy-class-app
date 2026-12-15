@@ -3886,170 +3886,128 @@ window.exportTKBAndNotesImages = async function() {
       }
     };
 
-    async function ensureHtml2CanvasLoaded() {
-      if (window.html2canvas) return;
-      await new Promise((resolve, reject) => {
-        const s = document.createElement('script');
-        s.src = 'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js';
-        s.onload = resolve;
-        s.onerror = reject;
-        document.head.appendChild(s);
-      });
-    }
-
-    function seatExportMeta() {
+    function seatExportSnapshot() {
       const cfg = appData.appConfig || {};
-      const classLabel = String(cfg.headerSlogan || '').split(' - ')[0] || 'Lớp học';
+      const classLabel = String(cfg.headerSlogan || '').split(' - ')[0].trim() || 'Lớp học';
+      const students = new Map(appData.students.map(s => [String(s.maHS), s]));
+      const roleNames = { loptruong:'Lớp trưởng', bithu:'Bí thư', lopphohoctap:'LP học tập', lopphokyluat:'LP kỷ luật', thuquy:'Thủ quỹ', lopphovanthemy:'LP văn thể mỹ', lpvanthemy:'LP văn thể mỹ', lphoctap:'LP học tập', lpkyluat:'LP kỷ luật' };
+      const normalize = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').toLowerCase().replace(/[^a-z0-9]/g,'');
       return {
-        classLabel,
-        brandTitle: cfg.brandTitle || 'MR Vy',
-        slogan: cfg.headerSlogan || classLabel,
-        exportedAt: new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })
+        classLabel, brand: String(cfg.brandTitle || 'MR Vy'),
+        date: new Date().toLocaleDateString('vi-VN', {timeZone:'Asia/Ho_Chi_Minh'}),
+        cols: seatCols, rows: seatRows, dirty: seatDirty,
+        seats: Array.from({length:seatCols*seatRows}, (_,i) => {
+          const seat = seatState[i] || blankSeat(i);
+          const st = students.get(String(seat.maHS));
+          const occupied = !!seat.maHS;
+          const rawRole = String(st?.role || '').trim();
+          const key = normalize(rawRole);
+          let role = !key || key === 'student' || key === 'hocsinh' ? '' : (roleNames[key] || (key === 'admin' ? 'GVCN' : rawRole));
+          if (st?.isToTruong === true) role = role ? role + ' · Tổ trưởng' : 'Tổ trưởng';
+          const group = Number(st?.toSo);
+          return { name:occupied ? String(st?.hoTen || seat.hoTen || '') : '', occupied, group: Number.isInteger(group)&&group>=1&&group<=12 ? group : null, role:occupied ? role : '', pinned:occupied&&!!seat.isPinned };
+        })
       };
     }
 
-    function seatViewMatrix(view) {
-      const matrix = [];
-      for (let r = 0; r < seatRows; r++) {
-        const row = [];
-        for (let c = 0; c < seatCols; c++) row.push(seatState[r * seatCols + c] || blankSeat(r * seatCols + c));
-        matrix.push(row);
+    function seatImageCanvas(snapshot, view) {
+      const { cols, rows, seats } = snapshot;
+      const cw = 224, ch = 116, gap = 12, margin = 32;
+      const width = Math.max(780, margin*2 + cols*cw+(cols-1)*gap);
+      const height = 184 + rows*ch+(rows-1)*gap+74;
+      const scale = Math.min(2, Math.sqrt(14000000/(width*height)), 4096/Math.max(width,height));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(width*scale); canvas.height = Math.round(height*scale);
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('Canvas unavailable');
+      ctx.scale(canvas.width/width, canvas.height/height);
+      ctx.textBaseline = 'middle';
+      const family = 'Arial, "Segoe UI", sans-serif';
+      function font(size, weight=400) { ctx.font = `${weight} ${size}px ${family}`; }
+      function round(x,y,w,h,r,fill,stroke) {
+        ctx.beginPath(); ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();
+        if(fill){ctx.fillStyle=fill;ctx.fill();} if(stroke){ctx.strokeStyle=stroke;ctx.lineWidth=1;ctx.stroke();}
       }
-      if (view === 'student') {
-        return matrix.slice().reverse().map(row => row.slice().reverse());
+      function label(text,x,y,size,color,weight=400,align='left') {
+        font(size,weight);ctx.fillStyle=color;ctx.textAlign=align;ctx.fillText(String(text),x,y);
       }
-      return matrix;
+      function fit(text, maxWidth, maxSize, minSize, weight, maxLines) {
+        text = String(text || '').trim().replace(/\s+/g,' ');
+        const wrap = () => {
+          const lines=[];let line='';
+          for(const word of text.split(' ')) {
+            const next = line ? line+' '+word : word;
+            if(ctx.measureText(next).width<=maxWidth){line=next;continue;}
+            if(line){lines.push(line);line='';}
+            if(ctx.measureText(word).width<=maxWidth){line=word;continue;}
+            for(const char of Array.from(word)) { if(line&&ctx.measureText(line+char).width>maxWidth){lines.push(line);line='';}line+=char; }
+          }
+          if(line)lines.push(line);return lines;
+        };
+        for(let size=maxSize;size>=minSize;size--) {font(size,weight);const lines=wrap();if(lines.length<=maxLines)return {size,lines};}
+        font(minSize,weight);const lines=wrap();if(lines.length>maxLines){const rest=lines.slice(maxLines-1).join(' ');lines.length=maxLines;let last=rest;while(last&&ctx.measureText(last+'…').width>maxWidth)last=Array.from(last).slice(0,-1).join('');lines[maxLines-1]=last+'…';}return {size:minSize,lines};
+      }
+      const groupColors=['#356c9e','#25806e','#8963a5','#a47731','#a15a66','#437e87','#6877ac','#807341','#85668a','#547e58','#5c7188','#8e6b50'];
+      ctx.fillStyle='#f6f8fa';ctx.fillRect(0,0,width,height);
+      ctx.fillStyle='#234e63';ctx.fillRect(0,0,width,7);
+      label('SƠ ĐỒ LỚP HỌC',width/2,41,30,'#17384b',700,'center');
+      const subtitle=fit(snapshot.classLabel+'  ·  '+(view==='teacher'?'Góc nhìn giáo viên':'Góc nhìn học sinh'),width-2*margin,19,13,600,1);
+      label(subtitle.lines[0]||'',width/2,76,subtitle.size,'#425b68',600,'center');
+      const occupied=seats.filter(s=>s.occupied).length;
+      label(`${occupied}/${seats.length} chỗ đã xếp  •  ${snapshot.date}${snapshot.dirty?'  •  Bản chưa lưu':''}`,width/2,103,13,'#64748b',400,'center');
+      const gridW=cols*cw+(cols-1)*gap, gridX=(width-gridW)/2;
+      const gridTop=view==='student'?184:128;
+      const gridBottom=gridTop+rows*ch+(rows-1)*gap;
+      const deskY=view==='student'?128:gridBottom+14;
+      round(gridX,deskY,gridW,40,8,'#e4edf0','#c3d5dc');
+      const desk=fit('BỤC GIẢNG  /  BÀN GIÁO VIÊN',gridW-16,15,10,700,1);
+      label(desk.lines[0]||'',width/2,deskY+20,desk.size,'#234e63',700,'center');
+      for(let r=0;r<rows;r++) for(let c=0;c<cols;c++){
+        const index=view==='student'?r*cols+c:(rows-1-r)*cols+(cols-1-c);
+        const s=seats[index];
+        const x=gridX+c*(cw+gap), y=gridTop+r*(ch+gap);
+        const groupColor=s.group?groupColors[s.group-1]:'#64748b';
+        round(x,y,cw,ch,10,s.occupied?'#ffffff':'#edf1f4',s.occupied?'#cbd5e1':'#dbe2e8');
+        if(!s.occupied){label('—',x+cw/2,y+ch/2,20,'#9ca9b5',400,'center');continue;}
+        const groupText=s.group?'Tổ '+s.group:'Chưa phân tổ';
+        round(x+10,y+9, s.group?53:94,21,5,'#f1f5f7');
+        label(groupText,x+17,y+20,12,groupColor,700);
+        if(s.pinned){ctx.beginPath();ctx.arc(x+cw-13,y+19,3.5,0,Math.PI*2);ctx.fillStyle='#b88731';ctx.fill();}
+        const name=fit(s.name,cw-20,19,13,700,2);
+        const nameCenter=59;
+        name.lines.forEach((line,i)=>label(line,x+cw/2,y+nameCenter+(i-(name.lines.length-1)/2)*(name.size+3),name.size,'#172d3a',700,'center'));
+        if(s.role){const role=fit(s.role,cw-20,12,10,600,2);role.lines.forEach((line,i)=>label(line,x+cw-11,y+ch-12-(role.lines.length-1-i)*(role.size+2),role.size,'#b91c1c',600,'right'));}
+      }
+      const footerY=(view==='student'?gridBottom:deskY+40)+29;
+      const brand=fit(snapshot.brand,width/2-margin,12,10,600,1);
+      label(brand.lines[0]||'',margin,footerY,brand.size,'#64748b',600);
+      label(seats.some(s=>s.pinned)?'●  Chỗ ghim cố định':'',width-margin,footerY,12,'#8b642a',400,'right');
+      return canvas;
     }
 
-    function seatRoleLabel(seat) {
-      if (!seat?.maHS) return '';
-      const st = appData.students.find(s => String(s.maHS) === String(seat.maHS));
-      if (!st) return seat.isPinned ? 'Vị trí cố định' : '';
-      const roleRaw = String(st.role || '').trim().toLowerCase();
-      const roleMap = {
-        admin: 'GVCN',
-        student: 'Học sinh',
-        'học sinh': 'Học sinh',
-        loptruong: 'Lớp trưởng',
-        'lớp trưởng': 'Lớp trưởng',
-        bithu: 'Bí thư',
-        'bí thư': 'Bí thư',
-        lophoc_tap: 'LP học tập',
-        lophoc_tap_: 'LP học tập',
-        lphoctap: 'LP học tập',
-        'lớp phó học tập': 'LP học tập',
-        lpkyluat: 'LP kỷ luật',
-        'lớp phó kỷ luật': 'LP kỷ luật',
-        lpvannghe: 'LP văn thể mỹ',
-        lpvanthemy: 'LP văn thể mỹ',
-        'lớp phó văn thể mỹ': 'LP văn thể mỹ',
-        thuquy: 'Thủ quỹ',
-        'thủ quỹ': 'Thủ quỹ'
-      };
-      let label = roleMap[roleRaw] || (st.role ? String(st.role) : 'Học sinh');
-      if (st.is_to_truong === true || st.is_to_truong === 'true' || st.is_to_truong === 1 || st.is_to_truong === '1') {
-        label = label && label !== 'Học sinh' ? `${label} · Tổ trưởng` : 'Tổ trưởng';
-      }
-      return label;
-    }
-
-    function seatExportCard(seat, displayIndex, view) {
-      const isEmpty = !seat.maHS;
-      const roleLabel = seatRoleLabel(seat);
-      const pinnedBadge = seat.isPinned && seat.maHS ? `<div style="position:absolute; top:10px; right:10px; width:22px; height:22px; border-radius:999px; background:#fef3c7; border:1px solid #f59e0b; color:#b45309; font-size:12px; display:flex; align-items:center; justify-content:center;">📌</div>` : '';
-      return `
-        <div style="position:relative; min-height:118px; border-radius:18px; border:1.4px solid ${isEmpty ? '#cbd5e1' : (seat.isPinned ? '#f59e0b' : '#93c5fd')}; background:${isEmpty ? 'linear-gradient(180deg,#f8fafc,#eef2f7)' : (seat.isPinned ? 'linear-gradient(180deg,#fffbeb,#fef3c7)' : 'linear-gradient(180deg,#ffffff,#eff6ff)')}; box-shadow:0 6px 16px rgba(15,23,42,0.05); padding:12px 12px 10px; display:flex; flex-direction:column; justify-content:space-between; overflow:hidden;">
-          ${pinnedBadge}
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
-            <div style="font-size:11px; font-weight:900; letter-spacing:0.04em; color:${seat.isPinned ? '#b45309' : '#475569'}; text-transform:uppercase;">Bàn ${displayIndex}</div>
-            <div style="font-size:10px; font-weight:700; color:#64748b;">${view === 'teacher' ? 'GV' : 'HS'}</div>
-          </div>
-          <div style="flex:1; display:flex; align-items:center; justify-content:center; text-align:center; padding:4px 2px;">
-            <div style="font-size:${isEmpty ? '14px' : '16px'}; line-height:1.25; font-weight:${isEmpty ? '600' : '800'}; color:${isEmpty ? '#94a3b8' : '#0f172a'}; word-break:break-word;">${seatEscape(seat.hoTen) || 'Trống'}</div>
-          </div>
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:10px;">
-            <div style="font-size:11px; color:#64748b; font-weight:700; line-height:1.25;">${seatEscape(roleLabel || '')}</div>
-            <div style="font-size:10px; font-weight:700; color:${seat.isPinned ? '#b45309' : '#94a3b8'};">${seat.isPinned && seat.maHS ? 'Cố định' : ''}</div>
-          </div>
-        </div>`;
-    }
-
-    function buildSeatingExportDOM(view) {
-      const meta = seatExportMeta();
-      const wrap = document.createElement('div');
-      wrap.style.cssText = 'position:fixed; left:-99999px; top:0; width:1280px; background:linear-gradient(180deg,#f8fbff 0%,#eef4ff 100%); color:#0f172a; font-family:Arial,sans-serif; padding:28px; z-index:-1;';
-      const matrix = seatViewMatrix(view);
-      const cards = [];
-      let displayIdx = 1;
-      matrix.forEach(row => row.forEach(seat => cards.push(seatExportCard(seat, displayIdx++, view))));
-      const teacherDeskTop = `<div style="margin:0 0 18px 0; padding:12px 18px; border-radius:18px; background:linear-gradient(90deg,#1d4ed8,#2563eb); color:#fff; text-align:center; font-weight:900; letter-spacing:0.12em; text-transform:uppercase; box-shadow:0 8px 24px rgba(37,99,235,.25);">👨‍🏫 Bục giảng / Bàn giáo viên</div>`;
-      const teacherDeskBottom = `<div style="margin:18px 0 0 0; padding:12px 18px; border-radius:18px; background:linear-gradient(90deg,#2563eb,#1d4ed8); color:#fff; text-align:center; font-weight:900; letter-spacing:0.12em; text-transform:uppercase; box-shadow:0 8px 24px rgba(37,99,235,.25);">👨‍🏫 Bục giảng / Bàn giáo viên</div>`;
-      const legend = `<div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:16px; font-size:12px; color:#475569;">
-        <span style="display:inline-flex; align-items:center; gap:6px; padding:7px 12px; border-radius:999px; background:#ffffff; border:1px solid #dbeafe;"><span style="width:12px; height:12px; border-radius:3px; background:#eff6ff; border:1px solid #93c5fd; display:inline-block;"></span> Học sinh đã xếp chỗ</span>
-        <span style="display:inline-flex; align-items:center; gap:6px; padding:7px 12px; border-radius:999px; background:#ffffff; border:1px solid #fde68a;"><span style="width:12px; height:12px; border-radius:3px; background:#fef3c7; border:1px solid #f59e0b; display:inline-block;"></span> Vị trí đã ghim cố định</span>
-        <span style="display:inline-flex; align-items:center; gap:6px; padding:7px 12px; border-radius:999px; background:#ffffff; border:1px solid #cbd5e1;"><span style="width:12px; height:12px; border-radius:3px; background:#f8fafc; border:1px dashed #94a3b8; display:inline-block;"></span> Chỗ trống</span>
-      </div>`;
-      wrap.innerHTML = `
-        <div style="background:#ffffff; border-radius:28px; overflow:hidden; border:1px solid #dbeafe; box-shadow:0 16px 42px rgba(15,23,42,.08);">
-          <div style="padding:26px 30px 18px; background:linear-gradient(135deg,#0f172a 0%,#1d4ed8 60%,#38bdf8 100%); color:#fff;">
-            <div style="display:flex; justify-content:space-between; gap:18px; align-items:flex-start;">
-              <div>
-                <div style="font-size:13px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; opacity:.9;">Hệ thống quản lý lớp ${seatEscape(meta.brandTitle)}</div>
-                <div style="font-size:31px; line-height:1.2; font-weight:900; margin-top:6px;">SƠ ĐỒ LỚP HỌC</div>
-                <div style="font-size:17px; font-weight:700; margin-top:4px; opacity:.95;">${seatEscape(meta.classLabel)}</div>
-                <div style="font-size:14px; margin-top:8px; opacity:.9;">${view === 'teacher' ? 'Góc nhìn từ giáo viên' : 'Góc nhìn từ học sinh'}</div>
-              </div>
-              <div style="text-align:right; min-width:260px;">
-                <div style="display:inline-block; padding:10px 16px; border-radius:18px; background:rgba(255,255,255,.16); border:1px solid rgba(255,255,255,.24); font-size:13px; font-weight:700;">Xuất lúc: ${seatEscape(meta.exportedAt)}</div>
-                <div style="margin-top:12px; font-size:13px; opacity:.92;">${seatEscape(meta.slogan)}</div>
-                <div style="margin-top:6px; font-size:13px; opacity:.92;">${seatState.filter(s=>s.maHS).length}/${seatCols*seatRows} chỗ đã xếp</div>
-              </div>
-            </div>
-          </div>
-          <div style="padding:24px 26px 26px;">
-            ${view === 'teacher' ? teacherDeskTop : ''}
-            <div style="display:grid; grid-template-columns:repeat(${seatCols}, minmax(0,1fr)); gap:14px; align-items:stretch;">
-              ${cards.join('')}
-            </div>
-            ${view === 'student' ? teacherDeskBottom : ''}
-            ${legend}
-          </div>
-        </div>`;
-      document.body.appendChild(wrap);
-      return wrap;
-    }
-
-    async function exportOneSeatingView(view, fileSuffix) {
-      await ensureHtml2CanvasLoaded();
-      const wrap = buildSeatingExportDOM(view);
-      try {
-        const canvas = await window.html2canvas(wrap, { scale: 2, backgroundColor: '#eef4ff', useCORS: true });
-        const meta = seatExportMeta();
-        const a = document.createElement('a');
-        const safeClass = String(meta.classLabel || 'lop').replace(/[^a-zA-Z0-9_-]+/g, '_');
-        a.href = canvas.toDataURL('image/png');
-        a.download = `so_do_lop_${safeClass}_${fileSuffix}.png`;
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-      } finally {
-        wrap.remove();
-      }
+    async function exportOneSeatingView(snapshot, view, fileSuffix) {
+      const canvas = seatImageCanvas(snapshot, view);
+      const blob = await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(new Error('PNG export failed')),'image/png'));
+      const url=URL.createObjectURL(blob);
+      const a=document.createElement('a');
+      const safeClass=String(snapshot.classLabel || 'lop').replace(/[^a-zA-Z0-9_-]+/g,'_');
+      a.href=url;a.download=`so_do_lop_${safeClass}_${fileSuffix}.png`;
+      document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),10000);
     }
 
     window.exportSeatingImages = async function() {
-      const btn = document.getElementById('btnExportSeatImages');
-      const oldHtml = btn ? btn.innerHTML : '';
-      if (btn) { btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang xuất ảnh...'; btn.disabled = true; }
+      if(!seatManager() || !seatReady || seatSaving)return;
+      const btn=document.getElementById('btnExportSeatImages');
+      if(btn?.disabled)return;
+      const oldHtml=btn?.innerHTML;
+      const snapshot=seatExportSnapshot(), epoch=seatEpoch;
+      if(btn){btn.disabled=true;btn.innerHTML='<i class="fa-solid fa-spinner fa-spin"></i> Đang xuất ảnh...';}
       try {
-        await exportOneSeatingView('teacher', 'goc_nhin_giao_vien');
-        await new Promise(r => setTimeout(r, 350));
-        await exportOneSeatingView('student', 'goc_nhin_hoc_sinh');
-      } catch (e) {
-        alert('Không xuất được ảnh sơ đồ lớp. Vui lòng thử lại.');
-      } finally {
-        if (btn) { btn.innerHTML = oldHtml || '<i class="fa-solid fa-image"></i> Xuất 2 ảnh'; btn.disabled = false; }
-      }
+        await exportOneSeatingView(snapshot,'teacher','goc_nhin_giao_vien');
+        await new Promise(r=>setTimeout(r,350));
+        if(epoch===seatEpoch && seatManager())await exportOneSeatingView(snapshot,'student','goc_nhin_hoc_sinh');
+      }catch(e){alert('Không xuất được ảnh sơ đồ lớp. Vui lòng thử lại.');}
+      finally{if(btn){btn.innerHTML=oldHtml;btn.disabled=false;}}
     };
 
     // ================= QUỸ LỚP =================
