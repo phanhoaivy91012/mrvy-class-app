@@ -7,6 +7,55 @@ import { scanTKBLocally } from './tkb-ocr';
 const RAW_BODY_HTML = `
 
   <style>
+    #tab-tkb { min-width:0; }
+    #tkbToolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:9px; padding:12px 14px; background:#fff; border:1px solid #dbe3ec; border-radius:16px; }
+    #tkbToolbar h2 { font-size:16px; font-weight:800; color:#172b4d; margin:0; }
+    #tkbTools { display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
+    #tkbTools button, #tkbTools input { min-height:34px; padding:6px 10px; font-size:12px; border-radius:9px; }
+    #tkbTools button.hidden { display:none; }
+    #tkbExportCard { min-width:0; padding:12px; }
+    #tkbTableScroll { width:100%; overflow:auto; max-height:72vh; overscroll-behavior:contain; border:1px solid #dbe3ec; border-radius:10px; }
+    #tkbMainTable { width:100%; min-width:690px; table-layout:fixed; border-collapse:separate; border-spacing:0; font-size:12px; }
+    #tkbMainTable th { position:sticky; top:0; z-index:2; }
+    #tkbMainTable th:first-child { width:84px; left:0; z-index:3; }
+    #tkbMainTable th:not(:first-child) { min-width:0; }
+    #tkbMainTable td { padding:2px; }
+    #tkbMainTable td:first-child:not([colspan]) { width:84px; position:sticky; left:0; z-index:1; background:#f8fafc; font-size:10px; line-height:1.35; }
+    #tkbMainTable .tkb-cell-editable { display:flex; flex-direction:column; justify-content:center; align-items:center; min-height:39px; padding:4px 2px; border-radius:6px; font-size:11px; line-height:1.3; overflow-wrap:anywhere; white-space:pre-wrap; outline:none; }
+    #tkbMainTable .tkb-cell-editable[contenteditable=true]:focus { box-shadow:inset 0 0 0 2px #2563eb; background:#fff; color:#172b4d; }
+    #tkbMainTable .tkb-cell-editable .sub-line-red { font-size:10px; }
+    #tkbAIReviewModal { padding:8px; overflow:hidden; }
+    #tkbAIReviewModal.hidden { display:none; }
+    #tkbAIReviewModal:not(.hidden) { display:flex; align-items:center; justify-content:center; }
+    #tkbReviewPanel { background:#fff; width:min(1500px,100%); height:min(850px,calc(100vh - 16px)); height:min(850px,calc(100dvh - 16px)); display:flex; flex-direction:column; overflow:hidden; border-radius:16px; color:#172b4d; }
+    #tkbReviewHeader,#tkbReviewFooter { flex:none; display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; padding:10px 12px; border-bottom:1px solid #e2e8f0; }
+    #tkbReviewFooter { border-bottom:0; border-top:1px solid #e2e8f0; justify-content:flex-end; padding-bottom:max(10px,env(safe-area-inset-bottom)); }
+    #tkbReviewPanel button { font-size:12px; padding:7px 10px; border-radius:8px; font-weight:700; border:1px solid #dbe3ec; }
+    #tkbReviewPanel button:disabled { opacity:.45; cursor:not-allowed; }
+    #tkbReviewPanel button.hidden,#tkbReviewPanel .hidden { display:none!important; }
+    #tkbReviewBody { display:grid; grid-template-columns:minmax(0, .9fr) minmax(0,1.3fr); gap:10px; flex:1; min-height:0; padding:10px; overflow:auto; }
+    #tkbReviewBody>section { min-width:0; min-height:0; display:flex; flex-direction:column; gap:7px; }
+    #tkbReviewBody .tkb-review-scroll { flex:1; min-height:0; overflow:auto; border:1px solid #dbe3ec; border-radius:9px; background:#f8fafc; overscroll-behavior:contain; }
+    #tkbSourceWrap { position:relative; width:100%; min-width:0; }
+    #tkbAIOriginalImage { width:100%; height:auto; max-width:none; display:block; user-select:none; }
+    #tkbSourceOverlay { position:absolute; inset:0; pointer-events:none; }
+    .tkb-overlay-box { position:absolute; border:2px solid #2563eb; background:#2563eb18; box-sizing:border-box; }
+    #tkbSourceWrap.tkb-picking { cursor:crosshair; }
+    #tkbAIReviewTable { border-collapse:separate; border-spacing:0; width:100%; min-width:585px; table-layout:fixed; font-size:11px; }
+    #tkbAIReviewTable th { position:sticky; top:0; z-index:2; background:#e9eff6; padding:7px 3px; border-bottom:1px solid #cbd5e1; }
+    #tkbAIReviewTable th:first-child { width:49px; left:0; z-index:3; }
+    #tkbAIReviewTable td { padding:2px; border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; }
+    #tkbAIReviewTable .tkb-row-label { position:sticky; left:0; z-index:1; background:#f1f5f9; text-align:center; font-weight:700; }
+    #tkbAIReviewTable textarea { width:100%; min-width:0; box-sizing:border-box; min-height:37px; resize:vertical; padding:4px; border:1px solid #dbe3ec; border-radius:6px; font-size:11px; line-height:1.25; background:white; }
+    #tkbAIReviewTable textarea.tkb-flag { background:#fff3d5; border-color:#d97706; }
+    #tkbAIReviewTable textarea.tkb-selected { outline:2px solid #2563eb; }
+    #tkbAIReviewTable .tkb-session-label { background:#e9eff6; padding:4px 6px; font-weight:800; }
+    #tkbReviewStatus { font-size:12px; line-height:1.4; }
+    #tkbReviewStatus progress { width:100%; height:8px; accent-color:#2563eb; }
+    #tkbAIWarnings { font-size:11px; max-height:58px; overflow:auto; color:#92400e; background:#fffbeb; border-radius:7px; padding:5px 8px; }
+    #tkbSelectedCrop { max-width:100%; max-height:100px; object-fit:contain; background:#fff; border:1px solid #e2e8f0; }
+    @media(max-width:767px) { #tkbToolbar { padding:9px; gap:6px; } #tkbTools { width:100%; } #tkbExportCard { padding:7px; } #tkbMainTable { min-width:650px; } #tkbReviewBody { display:flex; flex-direction:column; overflow:auto; } #tkbReviewBody>section { flex:none; } #tkbSourceScroll { height:28vh; height:28dvh; flex:none!important; } #tkbResultScroll { max-height:46vh; max-height:46dvh; flex:none!important; } #tkbReviewHeader,#tkbReviewFooter { padding:7px; } #tkbReviewPanel button { padding:6px 8px; } }
+
     #studentManagerCard { min-width: 0; padding: 12px; }
     #studentManagerScroll { width: 100%; max-width: 100%; overflow: auto; max-height: 64vh; max-height: 64dvh; overscroll-behavior: contain; }
     #studentManagerTable { width: 100%; min-width: 800px; border-collapse: separate; border-spacing: 0; font-size: 12px; }
@@ -282,43 +331,32 @@ const RAW_BODY_HTML = `
 
         <!-- ================= TAB: THỜI KHÓA BIỂU & GHI CHÚ ================= -->
         <div id="tab-tkb" class="tab-content space-y-4">
-          <div class="flex flex-wrap items-center justify-between gap-2 bg-white p-3.5 rounded-2xl shadow-sm border border-slate-200">
-            <h2 class="text-base sm:text-lg font-bold text-[#0a192f] flex items-center gap-2">
-              <i class="fa-solid fa-calendar-days text-emerald-600"></i> Thời Khóa Biểu
-            </h2>
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="text-xs font-bold text-slate-700">Có tác dụng từ ngày:</span>
-              <strong id="tkbEffectiveDateText" class="text-xs font-extrabold text-indigo-700">Chưa thiết lập</strong>
-              <label for="tkbEffectiveDate" class="sr-only">Chỉnh ngày hiệu lực TKB</label>
-              <input type="date" id="tkbEffectiveDate" onchange="updateTKBEffectiveDate(this.value)" class="border border-indigo-200 rounded-lg px-2 py-1.5 bg-indigo-50 font-bold text-xs text-indigo-800" title="Ngày bắt đầu áp dụng thời khóa biểu">
-              <input type="file" id="tkbImageInput" accept="image/*" class="hidden" onchange="handleScanTKBImage(this)">
-              <button onclick="openPasteTKBModal()" id="btnPasteTKB" class="bg-amber-500 hover:bg-amber-600 text-white font-bold px-3.5 py-2 rounded-xl text-xs sm:text-sm shadow-md transition flex items-center gap-1.5">
-                <i class="fa-solid fa-paste"></i> Dán từ Excel
-              </button>
-              <button onclick="document.getElementById('tkbImageInput').click()" id="btnScanTKB" class="hidden bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-2 rounded-xl text-xs sm:text-sm shadow-md transition flex items-center gap-1.5">
-                <i class="fa-solid fa-wand-magic-sparkles"></i> Quét TKB từ ảnh (không dùng AI)
-              </button>
-              <button onclick="saveAllScheduleAndNotes(false)" id="btnSaveSchedule" class="hidden bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl text-xs sm:text-sm shadow-md transition flex items-center gap-2">
-                <i class="fa-solid fa-floppy-disk"></i> Lưu Thay Đổi
-              </button>
+          <div id="tkbToolbar">
+            <div><h2><i class="fa-solid fa-calendar-days text-emerald-600"></i> Thời khóa biểu</h2><div class="text-xs text-slate-500">Áp dụng từ <strong id="tkbEffectiveDateText" class="text-indigo-700">Chưa thiết lập</strong></div></div>
+            <div id="tkbTools">
+              <label for="tkbEffectiveDate" class="sr-only">Ngày hiệu lực</label><input type="date" id="tkbEffectiveDate" onchange="updateTKBEffectiveDate(this.value)" class="border border-slate-300 bg-white font-semibold" title="Ngày hiệu lực">
+              <input type="file" id="tkbImageInput" accept="image/png,image/jpeg,image/webp" class="hidden" onchange="handleScanTKBImage(this)">
+              <button type="button" onclick="openPasteTKBModal()" id="btnPasteTKB" class="hidden bg-slate-100 text-slate-700 font-bold"><i class="fa-solid fa-paste"></i> Dán Excel</button>
+              <button type="button" onclick="document.getElementById('tkbImageInput').click()" id="btnScanTKB" class="hidden bg-indigo-600 text-white font-bold"><i class="fa-solid fa-camera"></i> Quét ảnh</button>
+              <button type="button" onclick="saveAllScheduleAndNotes(false)" id="btnSaveSchedule" class="hidden bg-emerald-600 text-white font-bold"><i class="fa-solid fa-floppy-disk"></i> Lưu TKB</button>
             </div>
           </div>
 
           <div id="tkbExportCard" class="bg-white p-3 sm:p-5 rounded-2xl shadow-sm border border-slate-200 space-y-3">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
               <h3 class="font-bold text-slate-800 text-sm sm:text-base flex items-center gap-2">
-                <i class="fa-solid fa-clock text-amber-500"></i> Thời Khóa Biểu Tuần
+                <i class="fa-solid fa-clock text-amber-500"></i> Lịch học trong tuần
               </h3>
               <div class="flex items-center gap-3">
-                <span class="hidden sm:inline text-[11px] text-slate-400 italic">Nhập môn (Enter xuống dòng tự động tô đỏ chữ dòng 2)</span>
+                <span class="hidden sm:inline text-[11px] text-slate-400 italic">Chữ dòng 2 hiển thị màu đỏ</span>
                 <button type="button" onclick="exportTKBAndNotesImages()" id="btnExportTKBImg" class="bg-sky-600 hover:bg-sky-700 text-white font-bold px-3.5 py-1.5 rounded-xl text-xs shadow-sm transition flex items-center gap-1.5">
                   <i class="fa-solid fa-camera"></i> Xuất ảnh
                 </button>
               </div>
             </div>
 
-            <div class="overflow-x-auto">
-              <table class="w-full text-center border-collapse text-xs">
+            <div id="tkbTableScroll">
+              <table id="tkbMainTable" class="w-full text-center text-xs">
                 <thead id="tblFullTKBHead" class="bg-[#19376D] text-white font-bold uppercase sticky top-0 z-10">
                   <tr>
                     <th class="p-2.5 border border-slate-600 w-24 bg-[#19376D]">Ca / Giờ</th>
@@ -1239,26 +1277,25 @@ const RAW_BODY_HTML = `
   <div class="h-16 md:hidden"></div>
 
   <!-- Xem trước kết quả OCR cục bộ: không sửa TKB hiện tại nếu chưa xác nhận -->
-  <div id="tkbAIReviewModal" class="hidden fixed inset-0 bg-black/70 flex items-center justify-center p-2 sm:p-4 z-[100]">
-    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-[1400px] max-h-[96vh] flex flex-col overflow-hidden">
-      <div class="flex justify-between items-center gap-3 p-4 border-b">
-        <div><h3 class="text-base font-extrabold text-slate-900">Kiểm tra thời khóa biểu quét trên máy</h3><p class="text-xs text-amber-700">Đối chiếu ảnh gốc và sửa từng ô. Chỉ áp dụng khi bạn xác nhận; chưa lưu lên Supabase.</p></div>
-        <button type="button" onclick="closeTKBAIReview()" class="px-3 py-2 rounded-lg bg-slate-100 font-bold">Đóng</button>
+  <div id="tkbAIReviewModal" class="hidden fixed inset-0 bg-black/70 z-[100]" role="dialog" aria-modal="true" aria-label="Quét thời khóa biểu">
+    <div id="tkbReviewPanel">
+      <div id="tkbReviewHeader"><div><h3 class="font-extrabold text-sm">Quét và kiểm tra TKB</h3><div id="tkbReviewStatus" class="text-slate-600">Đang chuẩn bị...</div><progress id="tkbScanProgress" max="100" value="0" class="w-full"></progress></div><button type="button" onclick="closeTKBAIReview()">Đóng</button></div>
+      <div id="tkbReviewBody">
+        <section>
+          <div class="flex flex-wrap items-center justify-between gap-2 text-xs"><strong>Ảnh đối chiếu</strong><label>Zoom <input type="range" min="100" max="300" value="100" step="25" oninput="tkbReviewZoom(this.value)" id="tkbZoom" style="width:85px;vertical-align:middle"></label><button type="button" id="tkbToggleSource" onclick="tkbToggleSource()" class="hidden">Ảnh gốc</button></div>
+          <div id="tkbSourceScroll" class="tkb-review-scroll"><div id="tkbSourceWrap" onclick="tkbPickPoint(event)"><img id="tkbAIOriginalImage" alt="Ảnh thời khóa biểu" draggable="false"><div id="tkbSourceOverlay"></div></div></div>
+          <div id="tkbManualTools" class="hidden text-xs space-y-1"><div id="tkbManualHint" class="font-bold text-indigo-700"></div><div class="flex flex-wrap items-center gap-2"><label>Số cột ngày <select id="tkbManualDays" class="border rounded p-1"><option value="5">5 (T2–T6)</option><option value="6">6 (T2–T7)</option><option value="7">7 (T2–CN)</option></select></label><button type="button" onclick="tkbBeginManual()">Chọn lại vùng</button><button type="button" id="tkbRunManual" onclick="tkbRunManual()" disabled class="bg-indigo-600 text-white">Quét vùng chọn</button></div></div>
+          <div id="tkbCellInfo" class="hidden text-xs"><strong id="tkbCellLabel"></strong><div id="tkbCellRaw" class="text-slate-600"></div><canvas id="tkbSelectedCrop" class="hidden"></canvas></div>
+        </section>
+        <section>
+          <div class="flex flex-wrap items-center gap-2 text-xs"><label for="tkbPreviewEffectiveDate" class="font-bold">Hiệu lực</label><input id="tkbPreviewEffectiveDate" type="date" class="border rounded-md p-1 font-bold"><span id="tkbPreviewDateSource" class="text-slate-500"></span></div>
+          <div id="tkbAIWarnings" class="hidden"></div>
+          <div class="flex flex-wrap items-center gap-2 text-xs"><strong id="tkbReviewCount">Chưa có kết quả</strong><button type="button" id="tkbNextFlag" onclick="tkbNextFlag()" disabled>Ô cần kiểm tra tiếp theo</button></div>
+          <div class="flex flex-wrap items-center gap-1 text-xs"><label for="tkbQuickSubject">Chọn môn nhanh</label><select id="tkbQuickSubject" onchange="tkbSetSubject(this)" class="border rounded p-1" disabled><option value="">Chọn môn cho ô đang chọn</option><option value="__blank">Xóa nội dung ô</option><option>Toán</option><option>Ngữ văn</option><option>Tiếng Anh</option><option>Vật lí</option><option>Hóa học</option><option>Sinh học</option><option>Lịch sử</option><option>Địa lí</option><option>Tin học</option><option>Công nghệ</option><option>GDTC</option><option>GDQP&AN</option><option>GDKT&PL</option><option>HĐTN-HN</option><option>GDĐP</option><option>Chào cờ</option><option>Sinh hoạt</option><option>Âm nhạc</option><option>Mĩ thuật</option></select><button type="button" id="tkbVerifyCell" onclick="tkbVerifyCell()" disabled>Đã kiểm tra ô</button></div>
+          <div id="tkbResultScroll" class="tkb-review-scroll"><table id="tkbAIReviewTable"></table></div>
+        </section>
       </div>
-      <div class="flex flex-wrap items-center gap-3 px-4 pt-3 text-xs">
-        <label for="tkbPreviewEffectiveDate" class="font-bold text-slate-800">Có tác dụng từ ngày:</label>
-        <input id="tkbPreviewEffectiveDate" type="date" class="rounded-lg border border-indigo-300 p-2 font-bold text-indigo-700" />
-        <span id="tkbPreviewDateSource" class="text-slate-500"></span>
-      </div>
-      <div id="tkbAIWarnings" class="hidden mx-4 mt-3 p-3 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 text-xs whitespace-pre-line max-h-24 overflow-auto"></div>
-      <div class="grid grid-cols-1 lg:grid-cols-2 gap-3 p-3 min-h-0 overflow-auto flex-1">
-        <div class="min-w-0"><p class="font-bold text-xs pb-2">Ảnh gốc (phóng to để so sánh)</p><div class="overflow-auto rounded-lg border bg-slate-100 max-h-[65vh]"><img id="tkbAIOriginalImage" alt="Ảnh TKB gốc" class="max-w-none w-full h-auto" /></div></div>
-        <div class="min-w-0"><p class="font-bold text-xs pb-2">Kết quả nhận diện — bấm vào ô để chỉnh sửa</p><div class="overflow-auto rounded-lg border max-h-[65vh]"><table id="tkbAIReviewTable" class="border-collapse min-w-[730px] text-xs w-full"></table></div></div>
-      </div>
-      <div class="p-3 border-t flex flex-wrap justify-end gap-2">
-        <button type="button" onclick="closeTKBAIReview()" class="px-4 py-2 rounded-lg bg-slate-200 font-bold">Hủy, giữ TKB cũ</button>
-        <button type="button" onclick="applyTKBAIReview()" class="px-4 py-2 rounded-lg bg-indigo-700 text-white font-bold">Áp dụng vào bảng (chưa lưu)</button>
-      </div>
+      <div id="tkbReviewFooter"><button type="button" id="tkbManualButton" onclick="tkbBeginManual()" disabled>Chọn vùng bảng</button><button type="button" id="tkbRescanButton" onclick="tkbRescan()" disabled>Quét lại</button><button type="button" onclick="closeTKBAIReview()">Hủy</button><button type="button" id="tkbApplyButton" onclick="applyTKBAIReview()" disabled class="bg-indigo-700 text-white">Áp dụng bản nháp</button></div>
     </div>
   </div>
 `;
@@ -2029,10 +2066,11 @@ export default function FullAppPage() {
             }
 
             let formattedDisplay = '';
+            const safeTKB = value => String(value).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
             if (mainText) {
-              formattedDisplay = `<div class="font-extrabold">${mainText}</div>`;
+              formattedDisplay = `<div class="font-extrabold">${safeTKB(mainText)}</div>`;
               if (subLines.length > 0) {
-                formattedDisplay += subLines.map(sl => `<span class="sub-line-red italic font-bold block text-red-600 text-[11px] leading-tight mt-0.5">${sl}</span>`).join('');
+                formattedDisplay += subLines.map(sl => `<span class="sub-line-red italic font-bold block text-red-600 text-[11px] leading-tight mt-0.5">${safeTKB(sl)}</span>`).join('');
               }
             }
 
@@ -2076,6 +2114,7 @@ export default function FullAppPage() {
     };
 
     window.onTKBCellBlur = function(element) {
+      if (element.getAttribute('contenteditable') !== 'true') return;
       const rowId = element.getAttribute('data-row');
       const colIdx = parseInt(element.getAttribute('data-col'));
       const textVal = element.innerText.trim();
@@ -2085,6 +2124,7 @@ export default function FullAppPage() {
         row = { id: rowId, cols: ['', '', '', '', '', '', ''] };
         appData.tkbData.grid.push(row);
       }
+      if (String(row.cols[colIdx] || '') === textVal) { window.renderTKBTable(); return; }
       row.cols[colIdx] = textVal;
       window.renderTKBTable();
       window.saveAllScheduleAndNotes(true);
@@ -2406,7 +2446,7 @@ window.exportTKBAndNotesImages = async function() {
       alert('🎉 Đã điền Thời Khóa Biểu tức thì! Hãy kiểm tra và bấm "Lưu Thay Đổi".');
     };
 
-    // NHẬN DIỆN TKB BẰNG GEMINI TẠI SERVER. KHÔNG DÙNG OCR CẮT Ô CỐ ĐỊNH.
+    // Local timetable OCR
     const tkbAIIds = ['S1', 'S2', 'S3', 'S4', 'S5', 'C1', 'C2', 'C3', 'C4'];
     const tkbAIDays = ['Thứ 2','Thứ 3','Thứ 4','Thứ 5','Thứ 6','Thứ 7','Chủ nhật'];
     let tkbAIDraft = null;
@@ -2424,102 +2464,34 @@ window.exportTKBAndNotesImages = async function() {
       });
     }
 
-    let tkbPreviewURL = '';
-    let tkbDraftDate = '';
-
-    window.closeTKBAIReview = function() {
-      document.getElementById('tkbAIReviewModal').classList.add('hidden');
-      document.getElementById('tkbAIOriginalImage').removeAttribute('src');
-      if (tkbPreviewURL) { URL.revokeObjectURL(tkbPreviewURL); tkbPreviewURL = ''; }
-      tkbAIDraft = null;
-      tkbDraftDate = '';
-    };
-
-    function showTKBAIReview(result, src) {
-      tkbAIDraft = validateTKBAIClient(result.grid);
-      tkbDraftDate = result.effectiveDate;
-      document.getElementById('tkbPreviewEffectiveDate').value = result.effectiveDate;
-      document.getElementById('tkbPreviewDateSource').textContent = result.dateSource === 'image'
-        ? 'Ngày đọc từ ảnh (cần đối chiếu)'
-        : 'Ảnh không có ngày hoặc OCR không đọc được — mặc định Thứ Hai tuần tới';
-      const table = document.getElementById('tkbAIReviewTable');
-      table.replaceChildren();
-      const head = document.createElement('tr');
-      ['Tiết', ...tkbAIDays].forEach(label => {
-        const th = document.createElement('th');
-        th.textContent = label;
-        th.className = 'border bg-slate-800 text-white p-2 whitespace-nowrap';
-        head.appendChild(th);
-      });
-      table.appendChild(head);
-      const flagged = new Set(result.uncertainCells || []);
-      tkbAIDraft.forEach((row, ri) => {
-        const tr = document.createElement('tr');
-        const label = document.createElement('th');
-        label.textContent = row.id;
-        label.className = 'border p-2 bg-slate-100';
-        tr.appendChild(label);
-        row.cols.forEach((value, ci) => {
-          const td = document.createElement('td');
-          td.className = 'border p-1';
-          const input = document.createElement('textarea');
-          input.rows = 2;
-          input.maxLength = 150;
-          input.value = value;
-          input.setAttribute('aria-label', row.id + ' ' + tkbAIDays[ci]);
-          const needReview = flagged.has(row.id + '-' + ci);
-          input.title = needReview ? 'OCR chưa chắc chắn: xem lại ảnh gốc và sửa ô này.' : '';
-          input.className = 'w-full min-w-[90px] rounded border p-1 text-xs resize-y ' +
-            (needReview ? 'bg-amber-100 border-amber-500 ring-1 ring-amber-300' : (value ? 'bg-white' : 'bg-slate-50'));
-          input.addEventListener('input', () => { tkbAIDraft[ri].cols[ci] = input.value; });
-          td.appendChild(input);
-          tr.appendChild(td);
-        });
-        table.appendChild(tr);
-      });
-      document.getElementById('tkbAIOriginalImage').src = src;
-      const warningEl = document.getElementById('tkbAIWarnings');
-      const messages = Array.isArray(result.warnings) ? result.warnings : [];
-      warningEl.classList.toggle('hidden', messages.length === 0);
-      warningEl.textContent = messages.length ? 'Cần đối chiếu trước khi áp dụng:\n' + messages.join('\n') : '';
-      document.getElementById('tkbAIReviewModal').classList.remove('hidden');
-    }
-
-    window.applyTKBAIReview = function() {
-      if (!tkbAIDraft) return;
-      try {
-        const checked = validateTKBAIClient(tkbAIDraft);
-        const dateInput = document.getElementById('tkbPreviewEffectiveDate');
-        const date = dateInput.value;
-        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !dateInput.validity.valid) {
-          throw new Error('Hãy chọn ngày có tác dụng hợp lệ trước khi áp dụng.');
-        }
-        if (!confirm('Áp dụng bảng vừa quét và ngày hiệu lực ' + date.split('-').reverse().join('/') + '? Chưa lưu lên Supabase cho tới khi bạn bấm Lưu Thay Đổi.')) return;
-        appData.tkbData.grid = checked.map(row => ({ id: row.id, cols: row.cols.map(x => x.trim().slice(0, 150)) }));
-        appData.tkbData.effectiveDate = date;
-        window.renderTKBTable();
-        window.closeTKBAIReview();
-        alert('Đã áp dụng bản nháp. Hãy bấm Lưu Thay Đổi để lưu TKB và ngày có tác dụng.');
-      } catch (err) { alert('Kết quả chưa hợp lệ: ' + (err?.message || String(err))); }
-    };
-
-    window.handleScanTKBImage = async function(input) {
-      const file = input.files && input.files[0];
-      if (!file) return;
-      const btn = document.getElementById('btnScanTKB');
-      const oldHtml = btn ? btn.innerHTML : '';
-      if (btn) { btn.disabled = true; btn.textContent = 'Đang tìm hàng và cột...'; }
-      try {
-        const result = await scanTKBLocally(file, message => { if (btn) btn.textContent = message; });
-        tkbPreviewURL = URL.createObjectURL(file);
-        showTKBAIReview(result, tkbPreviewURL);
-      } catch (err) {
-        alert('Không thể quét TKB: ' + (err?.message || String(err)) + '\nTKB cũ được giữ nguyên.');
-      } finally {
-        if (btn) { btn.disabled = false; btn.innerHTML = oldHtml; }
-        input.value = '';
-      }
-    };
+    let tkbPreviewURL = '', tkbScanFile = null, tkbResult = null, tkbSelected = null;
+    let tkbFlags = new Set(), tkbBusy = false, tkbScanVersion = 0, tkbOriginalMode = false;
+    let tkbManualMode = false, tkbRegions = [], tkbCorner = null;
+    const te = id => document.getElementById(id);
+    const tkbCanEdit = () => { const r=String(currentUser?.role||'').toLowerCase(); return r==='admin'||r==='lopphohoctap'||r.includes('học tập')||r.includes('hoc tap'); };
+    const tkbSetStatus = (text,percent=0) => { te('tkbReviewStatus').textContent=text;te('tkbScanProgress').value=percent; };
+    function tkbControls(){te('tkbApplyButton').disabled=tkbBusy||!tkbAIDraft||tkbManualMode;te('tkbRescanButton').disabled=tkbBusy||!tkbScanFile;te('tkbManualButton').disabled=tkbBusy||!tkbScanFile;te('tkbNextFlag').disabled=!tkbFlags.size||tkbBusy||tkbManualMode;te('tkbVerifyCell').disabled=!tkbSelected||tkbBusy||tkbManualMode;te('tkbQuickSubject').disabled=!tkbSelected||tkbBusy||tkbManualMode;}
+    function tkbFlagCount(){te('tkbReviewCount').textContent=tkbResult?(tkbResult.scannedCount+' ô có chữ • '+tkbFlags.size+' ô cần kiểm tra'):'Chưa có kết quả';tkbControls();}
+    window.tkbReviewZoom=function(value){te('tkbSourceWrap').style.width=Number(value)+'%';};
+    function tkbOverlay(box,color='#2563eb'){const el=document.createElement('div');el.className='tkb-overlay-box';el.style.left=(box.x1*100)+'%';el.style.top=(box.y1*100)+'%';el.style.width=((box.x2-box.x1)*100)+'%';el.style.height=((box.y2-box.y1)*100)+'%';el.style.borderColor=color;te('tkbSourceOverlay').appendChild(el);}
+    function tkbDrawOverlay(){te('tkbSourceOverlay').replaceChildren();if(tkbManualMode){tkbRegions.forEach((b,i)=>tkbOverlay(b,i?'#d97706':'#059669'));if(tkbCorner)tkbOverlay({x1:tkbCorner.x-.004,y1:tkbCorner.y-.004,x2:tkbCorner.x+.004,y2:tkbCorner.y+.004});return;}if(tkbOriginalMode||!tkbSelected||!tkbResult)return;const b=tkbResult.cellDetails?.[tkbSelected]?.box;if(b)tkbOverlay({x1:b.x1/tkbResult.width,x2:b.x2/tkbResult.width,y1:b.y1/tkbResult.height,y2:b.y2/tkbResult.height});}
+    function tkbRenderCrop(){const c=te('tkbSelectedCrop'),b=tkbResult?.cellDetails?.[tkbSelected]?.box,img=te('tkbAIOriginalImage');c.classList.add('hidden');if(!b||tkbOriginalMode||!img.complete||!img.naturalWidth)return;const w=b.x2-b.x1,h=b.y2-b.y1;if(w<=0||h<=0)return;c.width=Math.min(500,Math.round(w*2));c.height=Math.max(1,Math.round(c.width*h/w));c.getContext('2d').drawImage(img,b.x1,b.y1,w,h,0,0,c.width,c.height);c.classList.remove('hidden');}
+    function tkbSelectCell(key){tkbSelected=key;te('tkbAIReviewTable').querySelectorAll('textarea').forEach(e=>e.classList.toggle('tkb-selected',e.dataset.key===key));const detail=tkbResult?.cellDetails?.[key];te('tkbCellInfo').classList.remove('hidden');const [r,i]=key.split('-');te('tkbCellLabel').textContent=(r[0]==='S'?'Sáng':'Chiều')+' '+r.slice(1)+' • '+tkbAIDays[Number(i)];te('tkbCellRaw').textContent=detail&&detail.confidence!==null?'OCR: '+(detail.raw||'chưa đọc được')+' ('+Math.round(detail.confidence)+'%)'+(detail.alternative?' • Đọc lại: '+detail.alternative:''):'Ô trống hoặc không có trong ảnh';if(tkbOriginalMode&&tkbResult?.preview){tkbOriginalMode=false;te('tkbAIOriginalImage').src=tkbResult.preview;te('tkbToggleSource').textContent='Ảnh gốc';}tkbDrawOverlay();tkbRenderCrop();tkbControls();}
+    window.tkbToggleSource=function(){if(!tkbResult||tkbManualMode)return;tkbOriginalMode=!tkbOriginalMode;te('tkbAIOriginalImage').src=tkbOriginalMode?tkbPreviewURL:tkbResult.preview;te('tkbToggleSource').textContent=tkbOriginalMode?'Ảnh đã cân':'Ảnh gốc';tkbDrawOverlay();tkbRenderCrop();};
+    window.tkbVerifyCell=function(){if(!tkbSelected||tkbBusy)return;tkbFlags.delete(tkbSelected);const el=te('tkbAIReviewTable').querySelector('textarea[data-key="'+tkbSelected+'"]');if(el)el.classList.remove('tkb-flag');tkbFlagCount();};
+    window.tkbSetSubject=function(select){if(!tkbSelected||!tkbAIDraft||!select.value)return;const [r,i]=tkbSelected.split('-'),value=select.value==='__blank'?'':select.value;const row=tkbAIDraft.find(x=>x.id===r);if(row)row.cols[Number(i)]=value;const el=te('tkbAIReviewTable').querySelector('textarea[data-key="'+tkbSelected+'"]');if(el)el.value=value;select.value='';window.tkbVerifyCell();};
+    window.tkbNextFlag=function(){const arr=[...tkbFlags];if(!arr.length)return;const key=arr[(arr.indexOf(tkbSelected)+1)%arr.length];const el=te('tkbAIReviewTable').querySelector('textarea[data-key="'+key+'"]');if(el){el.focus({preventScroll:true});el.scrollIntoView({block:'nearest',inline:'nearest'});tkbSelectCell(key);}};
+    window.closeTKBAIReview=function(){if(tkbBusy){if(!confirm('Dừng xem kết quả? Quá trình OCR sẽ dừng sau bước đang chạy.'))return;}tkbScanVersion++;tkbBusy=false;te('tkbAIReviewModal').classList.add('hidden');te('tkbAIOriginalImage').removeAttribute('src');if(tkbPreviewURL)URL.revokeObjectURL(tkbPreviewURL);tkbPreviewURL='';tkbScanFile=null;tkbAIDraft=null;tkbResult=null;tkbSelected=null;tkbFlags.clear();tkbManualMode=false;tkbRegions=[];tkbCorner=null;};
+    function showTKBAIReview(result){tkbResult=result;tkbAIDraft=validateTKBAIClient(result.grid);tkbFlags=new Set(result.uncertainCells||[]);tkbSelected=null;tkbManualMode=false;tkbOriginalMode=false;te('tkbManualTools').classList.add('hidden');te('tkbSourceWrap').classList.remove('tkb-picking');te('tkbToggleSource').classList.remove('hidden');te('tkbToggleSource').textContent='Ảnh gốc';te('tkbPreviewEffectiveDate').value=result.effectiveDate;te('tkbPreviewDateSource').textContent=result.dateSource==='image'?'Đọc từ ảnh':'Mặc định thứ Hai tuần tới';te('tkbAIOriginalImage').src=result.preview||tkbPreviewURL;te('tkbAIOriginalImage').onload=tkbRenderCrop;te('tkbCellInfo').classList.add('hidden');tkbDrawOverlay();
+      const table=te('tkbAIReviewTable');table.replaceChildren();const head=document.createElement('thead'),h=document.createElement('tr');['Tiết',...tkbAIDays].forEach((v,i)=>{const th=document.createElement('th');th.textContent=i===7?'CN':v;h.appendChild(th);});head.appendChild(h);table.appendChild(head);const body=document.createElement('tbody');
+      tkbAIDraft.forEach((row,ri)=>{if(ri===0||ri===5){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=8;td.className='tkb-session-label';td.textContent=ri===0?'BUỔI SÁNG':'BUỔI CHIỀU';tr.appendChild(td);body.appendChild(tr);}const tr=document.createElement('tr'),label=document.createElement('td');label.className='tkb-row-label';label.textContent='T'+row.id.slice(1);tr.appendChild(label);row.cols.forEach((value,ci)=>{const td=document.createElement('td'),input=document.createElement('textarea'),key=row.id+'-'+ci;input.rows=2;input.maxLength=150;input.value=value;input.dataset.key=key;input.setAttribute('aria-label',row.id+' '+tkbAIDays[ci]);if(tkbFlags.has(key))input.classList.add('tkb-flag');input.onfocus=()=>tkbSelectCell(key);input.oninput=()=>{tkbAIDraft[ri].cols[ci]=input.value;};td.appendChild(input);tr.appendChild(td);});body.appendChild(tr);});table.appendChild(body);const messages=result.warnings||[];te('tkbAIWarnings').textContent=messages.join(' • ');te('tkbAIWarnings').classList.toggle('hidden',!messages.length);tkbFlagCount();}
+    window.tkbBeginManual=function(){if(tkbBusy||!tkbScanFile)return;tkbManualMode=true;tkbRegions=[];tkbCorner=null;tkbOriginalMode=true;te('tkbAIOriginalImage').src=tkbPreviewURL;te('tkbSourceWrap').classList.add('tkb-picking');te('tkbManualTools').classList.remove('hidden');te('tkbToggleSource').classList.add('hidden');te('tkbCellInfo').classList.add('hidden');te('tkbManualHint').textContent='Buổi sáng: chạm góc trên trái ô môn đầu tiên (không lấy tiêu đề và cột tiết), rồi góc dưới phải của cả 5 tiết.';te('tkbRunManual').disabled=true;tkbDrawOverlay();tkbControls();};
+    window.tkbPickPoint=function(event){if(!tkbManualMode||tkbRegions.length>=2)return;const rect=te('tkbAIOriginalImage').getBoundingClientRect();if(!rect.width||!rect.height)return;const x=Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width)),y=Math.max(0,Math.min(1,(event.clientY-rect.top)/rect.height));if(!tkbCorner){tkbCorner={x,y};te('tkbManualHint').textContent='Chạm góc dưới phải vùng môn học '+(tkbRegions.length?'buổi chiều.':'buổi sáng.');}else{const box={x1:Math.min(x,tkbCorner.x),x2:Math.max(x,tkbCorner.x),y1:Math.min(y,tkbCorner.y),y2:Math.max(y,tkbCorner.y)};tkbCorner=null;if(box.x2-box.x1<.15||box.y2-box.y1<.08){te('tkbManualHint').textContent='Vùng quá nhỏ, chọn lại hai góc.';tkbDrawOverlay();return;}tkbRegions.push(box);te('tkbManualHint').textContent=tkbRegions.length===1?'Buổi chiều: chọn hai góc bao quanh 4 tiết, chỉ lấy cột ngày.':'Đã chọn hai vùng. Chọn số cột ngày rồi bấm Quét vùng chọn.';te('tkbRunManual').disabled=tkbRegions.length!==2;}tkbDrawOverlay();};
+    window.tkbRunManual=function(){if(tkbRegions.length!==2||tkbBusy)return;runTKBScan({manual:{regions:tkbRegions.map(x=>({...x})),days:Number(te('tkbManualDays').value)}});};
+    window.tkbRescan=function(){if(!tkbBusy&&tkbScanFile)runTKBScan();};
+    async function runTKBScan(options={}){if(tkbBusy||!tkbScanFile||!tkbCanEdit())return;const version=++tkbScanVersion;tkbBusy=true;tkbAIDraft=null;tkbResult=null;tkbSelected=null;tkbFlags.clear();tkbManualMode=false;te('tkbManualTools').classList.add('hidden');te('tkbSourceWrap').classList.remove('tkb-picking');te('tkbAIReviewTable').replaceChildren();te('tkbAIWarnings').classList.add('hidden');te('tkbToggleSource').classList.add('hidden');te('tkbCellInfo').classList.add('hidden');te('tkbReviewCount').textContent='Đang nhận diện...';te('tkbSourceOverlay').replaceChildren();tkbControls();tkbSetStatus('Đang chuẩn bị ảnh...',0);try{const result=await scanTKBLocally(tkbScanFile,(msg,pct)=>{if(version===tkbScanVersion)tkbSetStatus(msg,pct);},{...options,isCancelled:()=>version!==tkbScanVersion});if(version!==tkbScanVersion)return;showTKBAIReview(result);tkbSetStatus('Hoàn tất • kiểm tra ô màu vàng trước khi áp dụng.',100);}catch(e){if(version!==tkbScanVersion)return;tkbSetStatus('Chưa đọc được bảng. TKB đang sử dụng không thay đổi.',0);te('tkbAIWarnings').textContent=e?.message||String(e);te('tkbAIWarnings').classList.remove('hidden');}finally{if(version===tkbScanVersion){tkbBusy=false;tkbControls();}}}
+    window.applyTKBAIReview=function(){if(!tkbAIDraft||tkbBusy||tkbManualMode||!tkbCanEdit())return;try{const checked=validateTKBAIClient(tkbAIDraft),dateInput=te('tkbPreviewEffectiveDate'),date=dateInput.value;if(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!dateInput.validity.valid)throw new Error('Chọn ngày hiệu lực hợp lệ.');if(!confirm((tkbFlags.size?'Còn '+tkbFlags.size+' ô cần kiểm tra. ':'')+'Áp dụng bản nháp TKB? Chưa lưu cho đến khi bấm Lưu TKB.'))return;appData.tkbData.grid=checked.map(row=>({id:row.id,cols:row.cols.map(x=>x.trim().slice(0,150))}));appData.tkbData.effectiveDate=date;window.renderTKBTable();window.closeTKBAIReview();alert('Đã áp dụng bản nháp. Bấm Lưu TKB để lưu.');}catch(e){alert(e?.message||String(e));}};
+    window.handleScanTKBImage=function(input){const file=input.files?.[0];input.value='';if(!file||tkbBusy||!tkbCanEdit())return;if(tkbPreviewURL)URL.revokeObjectURL(tkbPreviewURL);tkbScanFile=file;tkbPreviewURL=URL.createObjectURL(file);te('tkbAIOriginalImage').src=tkbPreviewURL;te('tkbZoom').value='100';window.tkbReviewZoom(100);te('tkbAIReviewModal').classList.remove('hidden');runTKBScan();};
     // ================= CÔNG VIỆC =================
     window.renderStudentsForModal = function() {
       const container = document.getElementById('studentCheckList');
