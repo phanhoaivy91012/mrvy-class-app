@@ -258,7 +258,7 @@ export async function getInitialData(authToken) {
     if (row) viewer = { username: row.username, role: row.role, toSo: row.to_so ?? null, isToTruong: row.is_to_truong === true };
   } catch (e) {}
   const vpPresets = await getVpPresetsConfig();
-  return { students, tasks, bonusPoints, violations, funds, tkbData, appConfig, adminEmail, viewer, vpPresets: vpPresets && (vpPresets.TRU.length > 1 || vpPresets.CONG.length > 1) ? vpPresets : null };
+  return { students, tasks, bonusPoints, violations, funds, tkbData, appConfig, adminEmail, viewer, seatingPlan: viewer && !tkbRes.error && !uRes.error ? ((tkbRes.data || []).find(r => r.key === 'CLASS_SEATING_PLAN')?.data_json || null) : undefined, vpPresets: vpPresets && (vpPresets.TRU.length > 1 || vpPresets.CONG.length > 1) ? vpPresets : null };
 }
 
 export async function updateStudentAccount(studentObj, authToken) {
@@ -356,6 +356,39 @@ export async function saveTKBPackage(gridData, notesData, authToken, effectiveDa
     if (error) throw error;
     return { success: true };
   } catch (err) { return { success: false, message: err.message }; }
+}
+
+export async function saveClassSeatingPlan(plan, expectedRevision, authToken) {
+  try {
+    const actor = await currentActor(authToken);
+    const role = String(actor.role || '').trim().toLowerCase();
+    if (!(role === 'admin' || role === 'loptruong' || role.includes('lớp trưởng') || role.includes('lop truong'))) throw new Error('Chỉ GVCN và lớp trưởng được lưu sơ đồ.');
+    const { cols, rows, seats } = plan || {};
+    if (!Number.isInteger(cols) || cols < 1 || cols > 10 || !Number.isInteger(rows) || rows < 1 || rows > 15 || !Array.isArray(seats) || seats.length !== cols * rows) throw new Error('Kích thước sơ đồ không hợp lệ.');
+    const { data: users, error: userError } = await supabase.from('users').select('username,role');
+    if (userError) throw userError;
+    const allowed = new Set((users || []).filter(u => String(u.role || '').toLowerCase() !== 'admin').map(u => String(u.username)));
+    const used = new Set();
+    const clean = seats.map(seat => {
+      if (!seat || typeof seat.maHS !== 'string' || typeof seat.isPinned !== 'boolean') throw new Error('Dữ liệu chỗ ngồi không hợp lệ.');
+      const id = seat.maHS;
+      if (id && (!allowed.has(id) || used.has(id))) throw new Error('Sơ đồ có học sinh không hợp lệ hoặc bị trùng. Vui lòng tải lại danh sách.');
+      if (id) used.add(id);
+      return { maHS: id, isPinned: !!id && seat.isPinned };
+    });
+    const data_json = { cols, rows, seats: clean, revision: crypto.randomUUID(), updatedAt: new Date().toISOString(), updatedBy: String(actor.ho_ten || actor.username) };
+    if (expectedRevision === null) {
+      const { error } = await supabase.from('tkb').insert({ key: 'CLASS_SEATING_PLAN', data_json });
+      if (error && error.code === '23505') throw new Error('Sơ đồ đã được lưu ở thiết bị khác. Hãy khôi phục bản đã lưu và tải lại trước khi chỉnh sửa.');
+      if (error) throw error;
+    } else {
+      if (typeof expectedRevision !== 'string' || !expectedRevision) throw new Error('Phiên bản sơ đồ không hợp lệ.');
+      const { data, error } = await supabase.from('tkb').update({ data_json }).eq('key', 'CLASS_SEATING_PLAN').eq('data_json->>revision', expectedRevision).select('key').maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error('Sơ đồ đã thay đổi ở thiết bị khác. Hãy khôi phục bản đã lưu và tải lại trước khi chỉnh sửa.');
+    }
+    return { success: true, plan: data_json };
+  } catch (error) { return { success: false, message: error.message }; }
 }
 
 export async function createTaskWithFile(formObj, fileData, authToken) {
