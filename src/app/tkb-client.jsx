@@ -715,6 +715,7 @@ const RAW_BODY_HTML = `
               <div id="seatSaveControls" class="hidden flex flex-wrap gap-2">
                 <button id="btnRestoreSeats" type="button" onclick="restoreSavedSeating()" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 font-bold">Khôi phục bản lưu</button>
                 <button id="btnSaveSeats" type="button" onclick="saveSeatingPlan()" class="px-3 py-2 rounded-xl bg-blue-600 text-white font-bold disabled:opacity-50"><i class="fa-solid fa-floppy-disk"></i> Lưu sơ đồ</button>
+                <button id="btnExportSeatImages" type="button" onclick="exportSeatingImages()" class="px-3 py-2 rounded-xl bg-violet-600 text-white font-bold"><i class="fa-solid fa-image"></i> Xuất 2 ảnh</button>
               </div>
             </div>
 
@@ -3882,6 +3883,172 @@ window.exportTKBAndNotesImages = async function() {
       if (confirm('Bạn có muốn đặt lại toàn bộ sơ đồ chỗ ngồi về trạng thái trống?')) {
         seatState.forEach(seat => { seat.maHS = ''; seat.hoTen = ''; seat.isPinned = false; });
         seatChanged();
+      }
+    };
+
+    async function ensureHtml2CanvasLoaded() {
+      if (window.html2canvas) return;
+      await new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js';
+        s.onload = resolve;
+        s.onerror = reject;
+        document.head.appendChild(s);
+      });
+    }
+
+    function seatExportMeta() {
+      const cfg = appData.appConfig || {};
+      const classLabel = String(cfg.headerSlogan || '').split(' - ')[0] || 'Lớp học';
+      return {
+        classLabel,
+        brandTitle: cfg.brandTitle || 'MR Vy',
+        slogan: cfg.headerSlogan || classLabel,
+        exportedAt: new Date().toLocaleString('vi-VN', { timeZone: 'Asia/Ho_Chi_Minh' })
+      };
+    }
+
+    function seatViewMatrix(view) {
+      const matrix = [];
+      for (let r = 0; r < seatRows; r++) {
+        const row = [];
+        for (let c = 0; c < seatCols; c++) row.push(seatState[r * seatCols + c] || blankSeat(r * seatCols + c));
+        matrix.push(row);
+      }
+      if (view === 'student') {
+        return matrix.slice().reverse().map(row => row.slice().reverse());
+      }
+      return matrix;
+    }
+
+    function seatRoleLabel(seat) {
+      if (!seat?.maHS) return '';
+      const st = appData.students.find(s => String(s.maHS) === String(seat.maHS));
+      if (!st) return seat.isPinned ? 'Vị trí cố định' : '';
+      const roleRaw = String(st.role || '').trim().toLowerCase();
+      const roleMap = {
+        admin: 'GVCN',
+        student: 'Học sinh',
+        'học sinh': 'Học sinh',
+        loptruong: 'Lớp trưởng',
+        'lớp trưởng': 'Lớp trưởng',
+        bithu: 'Bí thư',
+        'bí thư': 'Bí thư',
+        lophoc_tap: 'LP học tập',
+        lophoc_tap_: 'LP học tập',
+        lphoctap: 'LP học tập',
+        'lớp phó học tập': 'LP học tập',
+        lpkyluat: 'LP kỷ luật',
+        'lớp phó kỷ luật': 'LP kỷ luật',
+        lpvannghe: 'LP văn thể mỹ',
+        lpvanthemy: 'LP văn thể mỹ',
+        'lớp phó văn thể mỹ': 'LP văn thể mỹ',
+        thuquy: 'Thủ quỹ',
+        'thủ quỹ': 'Thủ quỹ'
+      };
+      let label = roleMap[roleRaw] || (st.role ? String(st.role) : 'Học sinh');
+      if (st.is_to_truong === true || st.is_to_truong === 'true' || st.is_to_truong === 1 || st.is_to_truong === '1') {
+        label = label && label !== 'Học sinh' ? `${label} · Tổ trưởng` : 'Tổ trưởng';
+      }
+      return label;
+    }
+
+    function seatExportCard(seat, displayIndex, view) {
+      const isEmpty = !seat.maHS;
+      const roleLabel = seatRoleLabel(seat);
+      const pinnedBadge = seat.isPinned && seat.maHS ? `<div style="position:absolute; top:10px; right:10px; width:22px; height:22px; border-radius:999px; background:#fef3c7; border:1px solid #f59e0b; color:#b45309; font-size:12px; display:flex; align-items:center; justify-content:center;">📌</div>` : '';
+      return `
+        <div style="position:relative; min-height:118px; border-radius:18px; border:1.4px solid ${isEmpty ? '#cbd5e1' : (seat.isPinned ? '#f59e0b' : '#93c5fd')}; background:${isEmpty ? 'linear-gradient(180deg,#f8fafc,#eef2f7)' : (seat.isPinned ? 'linear-gradient(180deg,#fffbeb,#fef3c7)' : 'linear-gradient(180deg,#ffffff,#eff6ff)')}; box-shadow:0 6px 16px rgba(15,23,42,0.05); padding:12px 12px 10px; display:flex; flex-direction:column; justify-content:space-between; overflow:hidden;">
+          ${pinnedBadge}
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+            <div style="font-size:11px; font-weight:900; letter-spacing:0.04em; color:${seat.isPinned ? '#b45309' : '#475569'}; text-transform:uppercase;">Bàn ${displayIndex}</div>
+            <div style="font-size:10px; font-weight:700; color:#64748b;">${view === 'teacher' ? 'GV' : 'HS'}</div>
+          </div>
+          <div style="flex:1; display:flex; align-items:center; justify-content:center; text-align:center; padding:4px 2px;">
+            <div style="font-size:${isEmpty ? '14px' : '16px'}; line-height:1.25; font-weight:${isEmpty ? '600' : '800'}; color:${isEmpty ? '#94a3b8' : '#0f172a'}; word-break:break-word;">${seatEscape(seat.hoTen) || 'Trống'}</div>
+          </div>
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:10px;">
+            <div style="font-size:11px; color:#64748b; font-weight:700; line-height:1.25;">${seatEscape(roleLabel || '')}</div>
+            <div style="font-size:10px; font-weight:700; color:${seat.isPinned ? '#b45309' : '#94a3b8'};">${seat.isPinned && seat.maHS ? 'Cố định' : ''}</div>
+          </div>
+        </div>`;
+    }
+
+    function buildSeatingExportDOM(view) {
+      const meta = seatExportMeta();
+      const wrap = document.createElement('div');
+      wrap.style.cssText = 'position:fixed; left:-99999px; top:0; width:1280px; background:linear-gradient(180deg,#f8fbff 0%,#eef4ff 100%); color:#0f172a; font-family:Arial,sans-serif; padding:28px; z-index:-1;';
+      const matrix = seatViewMatrix(view);
+      const cards = [];
+      let displayIdx = 1;
+      matrix.forEach(row => row.forEach(seat => cards.push(seatExportCard(seat, displayIdx++, view))));
+      const teacherDeskTop = `<div style="margin:0 0 18px 0; padding:12px 18px; border-radius:18px; background:linear-gradient(90deg,#1d4ed8,#2563eb); color:#fff; text-align:center; font-weight:900; letter-spacing:0.12em; text-transform:uppercase; box-shadow:0 8px 24px rgba(37,99,235,.25);">👨‍🏫 Bục giảng / Bàn giáo viên</div>`;
+      const teacherDeskBottom = `<div style="margin:18px 0 0 0; padding:12px 18px; border-radius:18px; background:linear-gradient(90deg,#2563eb,#1d4ed8); color:#fff; text-align:center; font-weight:900; letter-spacing:0.12em; text-transform:uppercase; box-shadow:0 8px 24px rgba(37,99,235,.25);">👨‍🏫 Bục giảng / Bàn giáo viên</div>`;
+      const legend = `<div style="display:flex; flex-wrap:wrap; gap:10px; margin-top:16px; font-size:12px; color:#475569;">
+        <span style="display:inline-flex; align-items:center; gap:6px; padding:7px 12px; border-radius:999px; background:#ffffff; border:1px solid #dbeafe;"><span style="width:12px; height:12px; border-radius:3px; background:#eff6ff; border:1px solid #93c5fd; display:inline-block;"></span> Học sinh đã xếp chỗ</span>
+        <span style="display:inline-flex; align-items:center; gap:6px; padding:7px 12px; border-radius:999px; background:#ffffff; border:1px solid #fde68a;"><span style="width:12px; height:12px; border-radius:3px; background:#fef3c7; border:1px solid #f59e0b; display:inline-block;"></span> Vị trí đã ghim cố định</span>
+        <span style="display:inline-flex; align-items:center; gap:6px; padding:7px 12px; border-radius:999px; background:#ffffff; border:1px solid #cbd5e1;"><span style="width:12px; height:12px; border-radius:3px; background:#f8fafc; border:1px dashed #94a3b8; display:inline-block;"></span> Chỗ trống</span>
+      </div>`;
+      wrap.innerHTML = `
+        <div style="background:#ffffff; border-radius:28px; overflow:hidden; border:1px solid #dbeafe; box-shadow:0 16px 42px rgba(15,23,42,.08);">
+          <div style="padding:26px 30px 18px; background:linear-gradient(135deg,#0f172a 0%,#1d4ed8 60%,#38bdf8 100%); color:#fff;">
+            <div style="display:flex; justify-content:space-between; gap:18px; align-items:flex-start;">
+              <div>
+                <div style="font-size:13px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; opacity:.9;">Hệ thống quản lý lớp ${seatEscape(meta.brandTitle)}</div>
+                <div style="font-size:31px; line-height:1.2; font-weight:900; margin-top:6px;">SƠ ĐỒ LỚP HỌC</div>
+                <div style="font-size:17px; font-weight:700; margin-top:4px; opacity:.95;">${seatEscape(meta.classLabel)}</div>
+                <div style="font-size:14px; margin-top:8px; opacity:.9;">${view === 'teacher' ? 'Góc nhìn từ giáo viên' : 'Góc nhìn từ học sinh'}</div>
+              </div>
+              <div style="text-align:right; min-width:260px;">
+                <div style="display:inline-block; padding:10px 16px; border-radius:18px; background:rgba(255,255,255,.16); border:1px solid rgba(255,255,255,.24); font-size:13px; font-weight:700;">Xuất lúc: ${seatEscape(meta.exportedAt)}</div>
+                <div style="margin-top:12px; font-size:13px; opacity:.92;">${seatEscape(meta.slogan)}</div>
+                <div style="margin-top:6px; font-size:13px; opacity:.92;">${seatState.filter(s=>s.maHS).length}/${seatCols*seatRows} chỗ đã xếp</div>
+              </div>
+            </div>
+          </div>
+          <div style="padding:24px 26px 26px;">
+            ${view === 'teacher' ? teacherDeskTop : ''}
+            <div style="display:grid; grid-template-columns:repeat(${seatCols}, minmax(0,1fr)); gap:14px; align-items:stretch;">
+              ${cards.join('')}
+            </div>
+            ${view === 'student' ? teacherDeskBottom : ''}
+            ${legend}
+          </div>
+        </div>`;
+      document.body.appendChild(wrap);
+      return wrap;
+    }
+
+    async function exportOneSeatingView(view, fileSuffix) {
+      await ensureHtml2CanvasLoaded();
+      const wrap = buildSeatingExportDOM(view);
+      try {
+        const canvas = await window.html2canvas(wrap, { scale: 2, backgroundColor: '#eef4ff', useCORS: true });
+        const meta = seatExportMeta();
+        const a = document.createElement('a');
+        const safeClass = String(meta.classLabel || 'lop').replace(/[^a-zA-Z0-9_-]+/g, '_');
+        a.href = canvas.toDataURL('image/png');
+        a.download = `so_do_lop_${safeClass}_${fileSuffix}.png`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+      } finally {
+        wrap.remove();
+      }
+    }
+
+    window.exportSeatingImages = async function() {
+      const btn = document.getElementById('btnExportSeatImages');
+      const oldHtml = btn ? btn.innerHTML : '';
+      if (btn) { btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Đang xuất ảnh...'; btn.disabled = true; }
+      try {
+        await exportOneSeatingView('teacher', 'goc_nhin_giao_vien');
+        await new Promise(r => setTimeout(r, 350));
+        await exportOneSeatingView('student', 'goc_nhin_hoc_sinh');
+      } catch (e) {
+        alert('Không xuất được ảnh sơ đồ lớp. Vui lòng thử lại.');
+      } finally {
+        if (btn) { btn.innerHTML = oldHtml || '<i class="fa-solid fa-image"></i> Xuất 2 ảnh'; btn.disabled = false; }
       }
     };
 
