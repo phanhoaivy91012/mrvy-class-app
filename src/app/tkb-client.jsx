@@ -7,6 +7,33 @@ import { scanTKBLocally } from './tkb-ocr';
 const RAW_BODY_HTML = `
 
   <style>
+    #seatClassCard { min-width:0; max-width:100%; padding:16px; }
+    #seatClassCard button:disabled,#seatClassCard input:disabled { opacity:.5; cursor:not-allowed; }
+    #seatClassCard .hidden { display:none!important; }
+    #seatViewSwitch { display:flex; flex-wrap:wrap; gap:3px; padding:3px; background:#e9eff2; border-radius:10px; }
+    #seatViewSwitch button { border:0; background:transparent; color:#526675; padding:7px 12px; border-radius:7px; font-size:12px; font-weight:700; cursor:pointer; }
+    #seatViewSwitch button[aria-pressed=true] { background:#fff; color:#234e63; box-shadow:0 1px 3px #17384b18; }
+    #seatingGridContainer { box-sizing:border-box; max-width:100%; width:100%; overflow:auto; max-height:75vh; max-height:75dvh; overscroll-behavior:contain; background:#f6f8fa; border:1px solid #dbe3e8; border-radius:12px; padding:12px; }
+    #seatMap { display:flex; flex-direction:column; gap:10px; width:100%; min-width:var(--seat-map-min, 554px); font-family:Arial,"Segoe UI",sans-serif; }
+    #seatDesk { order:0; background:#e4edf0; color:#234e63; border:1px solid #c3d5dc; border-radius:8px; padding:10px; font-size:12px; font-weight:700; text-align:center; letter-spacing:.05em; }
+    #seatMap[data-view=teacher] #seatDesk { order:2; }
+    #seatingPlan { order:1; display:grid; gap:8px; }
+    #seatingPlan .seat-tile { min-width:0; min-height:100px; display:grid; grid-template-rows:25px minmax(36px,1fr) minmax(16px,auto); gap:3px; padding:7px 9px; background:#fff; border:1px solid #cbd5e1; border-radius:9px; box-sizing:border-box; }
+    #seatingPlan .seat-tile.seat-empty { background:#edf1f4; border-color:#dbe2e8; }
+    #seatingPlan .seat-top { display:flex; align-items:center; justify-content:space-between; gap:3px; min-width:0; }
+    #seatingPlan .seat-group { background:#f1f5f7; border-radius:5px; padding:3px 7px; font-size:11px; font-weight:700; line-height:1.2; overflow-wrap:anywhere; }
+    #seatingPlan .seat-pin { border:0; background:transparent; color:#a6b3bd; padding:4px 5px; font-size:12px; cursor:pointer; }
+    #seatingPlan .seat-pin[aria-pressed=true],#seatingPlan .seat-pin-dot { color:#b88731; }
+    #seatingPlan .seat-name { position:relative; display:flex; align-items:center; justify-content:center; text-align:center; padding:2px 3px; color:#172d3a; font-size:clamp(13px,1.15vw,16px); line-height:1.3; font-weight:700; overflow-wrap:anywhere; min-width:0; }
+    #seatingPlan .seat-empty .seat-name { color:#8b9aa6; font-weight:400; }
+    #seatingPlan .seat-name-edit { cursor:pointer; border-radius:5px; padding-right:15px; }
+    #seatingPlan .seat-name-edit:hover,#seatingPlan .seat-name-edit:focus-within { background:#eaf2f6; outline:1px solid #93b4c4; }
+    #seatingPlan .seat-name-edit .seat-chevron { position:absolute; right:2px; top:50%; transform:translateY(-50%); font-size:9px; color:#78919f; pointer-events:none; }
+    #seatingPlan .seat-name-edit select { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; font-size:16px; }
+    #seatingPlan .seat-role { min-width:0; color:#b91c1c; font-size:11px; font-weight:600; line-height:1.25; text-align:right; overflow-wrap:anywhere; }
+    #seatViewHint { color:#64748b; font-size:11px; line-height:1.4; }
+    @media(max-width:640px) { #seatClassCard { padding:10px; } #seatingGridContainer { padding:8px; max-height:66vh; max-height:66dvh; } #seatingPlan .seat-tile { min-height:94px; padding:6px 7px; } #seatViewSwitch button { padding:7px 9px; } }
+
     #tab-tkb { min-width:0; }
     #tkbToolbar { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:9px; padding:12px 14px; background:#fff; border:1px solid #dbe3ec; border-radius:16px; }
     #tkbToolbar h2 { font-size:16px; font-weight:800; color:#172b4d; margin:0; }
@@ -684,13 +711,13 @@ const RAW_BODY_HTML = `
             </div>
           </div>
 
-          <div class="bg-white p-5 rounded-3xl shadow-sm border border-slate-200 space-y-4">
+          <div id="seatClassCard" class="bg-white rounded-2xl border border-slate-200 space-y-3">
             <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b pb-3">
               <div>
                 <h3 class="font-extrabold text-slate-800 text-base flex items-center gap-2">
-                  <i class="fa-solid fa-chair text-emerald-600 text-lg"></i> Xếp Chỗ Ngồi Kiểm Tra / Thi
+                  <i class="fa-solid fa-chair text-emerald-600 text-lg"></i> Sơ đồ lớp
                 </h3>
-                <p class="text-xs text-slate-400">Tùy biến số dãy, hàng và ghim cố định học sinh mong muốn</p>
+                <p id="seatClassLabel" class="text-xs text-slate-500"></p>
               </div>
               <div id="seatEditControls" class="flex flex-wrap items-center gap-2">
                 <div class="flex items-center gap-1 text-xs">
@@ -719,12 +746,18 @@ const RAW_BODY_HTML = `
               </div>
             </div>
 
-            <div class="bg-slate-100 border border-slate-300 py-1.5 rounded-xl text-center font-bold text-xs text-slate-600 uppercase tracking-widest">
-              👨‍🏫 BỤC GIẢNG / BÀN GIÁO VIÊN
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div id="seatViewSwitch" role="group" aria-label="Góc nhìn sơ đồ lớp">
+                <button id="seatViewStudent" type="button" aria-pressed="true" onclick="setSeatView('student')">Góc học sinh</button>
+                <button id="seatViewTeacher" type="button" aria-pressed="false" onclick="setSeatView('teacher')">Góc giáo viên</button>
+              </div>
+              <span id="seatViewHint"></span>
             </div>
-
-            <div id="seatingGridContainer" class="overflow-x-auto p-1">
-              <div id="seatingPlan" class="grid gap-2.5"></div>
+            <div id="seatingGridContainer" tabindex="0" role="region" aria-label="Sơ đồ lớp, cuộn để xem toàn bộ">
+              <div id="seatMap" data-view="student">
+                <div id="seatDesk">BỤC GIẢNG / BÀN GIÁO VIÊN</div>
+                <div id="seatingPlan"></div>
+              </div>
             </div>
           </div>
         </div>
@@ -1369,6 +1402,7 @@ export default function FullAppPage() {
     let currentVpSubView = 'summary';
     let isAllLuckyPoolSelected = true;
     let seatState = [];
+    let seatView = 'student';
     let seatCols = 4, seatRows = 6, seatSaved = null, seatReady = false, seatDirty = false, seatSaving = false, seatEpoch = 0, seatReadFloor = 0, seatRequestSeq = 0, seatAppliedSeq = 0;
     let isAllSelected = false;
     let editingTaskId = null;
@@ -3728,7 +3762,7 @@ window.exportTKBAndNotesImages = async function() {
     function canEditSeats() { return seatManager() && seatReady && !seatSaving; }
     function blankSeat(i) { return { seatIndex: i, maHS: '', hoTen: '', isPinned: false }; }
     function resetSeatSession() {
-      seatEpoch++; seatReadFloor = 0; seatRequestSeq = 0; seatAppliedSeq = 0;
+      seatEpoch++; seatReadFloor = 0; seatRequestSeq = 0; seatAppliedSeq = 0; seatView = 'student';
       seatCols = 4; seatRows = 6; seatSaved = null; seatReady = false; seatDirty = false; seatSaving = false; seatState = [];
       document.getElementById('seatCols').value = 4;
       document.getElementById('seatRows').value = 6;
@@ -3803,34 +3837,51 @@ window.exportTKBAndNotesImages = async function() {
       seatChanged();
     };
 
+    function seatIndexForView(r,c,cols,rows,view) {
+      return view==='teacher' ? (rows-1-r)*cols+(cols-1-c) : r*cols+c;
+    }
+    const seatGroupColors = ['#356c9e','#25806e','#8963a5','#a47731','#a15a66','#437e87','#6877ac','#807341','#85668a','#547e58','#5c7188','#8e6b50'];
+    window.setSeatView = function(view) {
+      if(view!=='student' && view!=='teacher')return;
+      if(seatView===view)return;
+      seatView=view;
+      window.renderSeatingDOM();
+      const scroller=document.getElementById('seatingGridContainer');
+      if(scroller){scroller.scrollTop=0;scroller.scrollLeft=0;}
+    };
     window.renderSeatingDOM = function() {
       const container = document.getElementById('seatingPlan');
       if (!container) return;
       const canManage = canEditSeats();
-      container.style.gridTemplateColumns = `repeat(${seatCols}, minmax(112px, 1fr))`;
       updateSeatControls();
-
-      container.innerHTML = seatState.map((seat, idx) => `
-        <div class="p-2.5 rounded-2xl border transition relative flex flex-col justify-between min-h-[90px] ${seat.isPinned ? 'bg-amber-50 border-amber-300 shadow-sm' : (seat.hoTen ? 'bg-white border-emerald-200 shadow-sm' : 'bg-slate-50/70 border-dashed border-slate-300')}">
-          <div class="flex items-center justify-between mb-1">
-            <span class="text-[10px] font-black ${seat.isPinned ? 'text-amber-700' : 'text-slate-400'}">BÀN ${idx + 1}</span>
-            ${canManage ? `
-              <button onclick="togglePinSeat(${idx})" class="text-xs p-1 ${seat.isPinned ? 'text-amber-600 font-bold' : 'text-slate-300 hover:text-amber-500'}">
-                <i class="fa-solid fa-thumbtack ${seat.isPinned ? 'rotate-45 text-amber-600' : ''}"></i>
-              </button>
-            ` : ''}
-          </div>
-          <div class="my-auto">
-            ${canManage ? `
-              <select onchange="onManualSelectSeat(${idx}, this.value)" class="w-full text-xs font-bold p-1 rounded-lg border border-transparent hover:border-slate-300 bg-transparent outline-none truncate ${seat.hoTen ? 'text-slate-800' : 'text-slate-400 italic'}">
-                <option value="">-- Trống --</option>
-                ${appData.students.map(st => `<option value="${seatEscape(st.maHS)}" ${st.maHS === seat.maHS ? 'selected' : ''}>${seatEscape(st.hoTen)}</option>`).join('')}
-              </select>
-            ` : `<div class="font-bold text-xs text-slate-800 truncate text-center">${seatEscape(seat.hoTen) || '<span class="text-slate-300 font-normal italic">Trống</span>'}</div>`}
-          </div>
-          <div class="text-[10px] text-slate-400 text-center font-mono">${seatEscape(seat.maHS)}</div>
-        </div>
-      `).join('');
+      const snapshot=seatExportSnapshot();
+      const map=document.getElementById('seatMap');
+      map.dataset.view=seatView;
+      map.style.setProperty('--seat-map-min',`${seatCols*134+(seatCols-1)*8}px`);
+      container.style.gridTemplateColumns=`repeat(${seatCols},minmax(134px,1fr))`;
+      document.getElementById('seatClassLabel').textContent=snapshot.classLabel;
+      document.getElementById('seatViewStudent').setAttribute('aria-pressed',String(seatView==='student'));
+      document.getElementById('seatViewTeacher').setAttribute('aria-pressed',String(seatView==='teacher'));
+      document.getElementById('seatViewHint').textContent=(seatView==='teacher'?'Từ bục giảng nhìn xuống':'Từ cuối lớp nhìn lên')+(canManage?' · Bấm tên để đổi chỗ':'');
+      if(!seatReady){container.innerHTML='';return;}
+      const cards=[];
+      for(let r=0;r<seatRows;r++)for(let c=0;c<seatCols;c++) {
+        const idx=seatIndexForView(r,c,seatCols,seatRows,seatView);
+        const seat=seatState[idx]||blankSeat(idx), info=snapshot.seats[idx];
+        const groupText=info.group?'Tổ '+info.group:'Chưa phân tổ';
+        const groupColor=info.group?seatGroupColors[info.group-1]:'#64748b';
+        const label=info.name||'—';
+        const nameMarkup=seatEscape(label);
+        const pinLabel=info.pinned?'Bỏ ghim vị trí':'Ghim vị trí';
+        const options=canManage?appData.students.map(st=>`<option value="${seatEscape(st.maHS)}" ${String(st.maHS)===String(seat.maHS)?'selected':''}>${seatEscape(st.hoTen)}</option>`).join(''):'';
+        cards.push(`<div class="seat-tile${info.occupied?'':' seat-empty'}" data-seat-index="${idx}">
+          <div class="seat-top"><span ${info.occupied?`class="seat-group" style="color:${groupColor}"`:''}>${info.occupied?seatEscape(groupText):''}</span>
+          ${info.occupied&&canManage?`<button type="button" class="seat-pin" onclick="togglePinSeat(${idx})" aria-label="${pinLabel}" title="${pinLabel}" aria-pressed="${info.pinned}"><i class="fa-solid fa-thumbtack" aria-hidden="true"></i></button>`:info.pinned?'<span class="seat-pin-dot" title="Chỗ ghim cố định">●</span>':''}</div>
+          <div class="seat-name${canManage?' seat-name-edit':''}">${nameMarkup}${canManage?`<i class="fa-solid fa-chevron-down seat-chevron" aria-hidden="true"></i><select aria-label="${seatEscape(info.name?'Đổi chỗ: '+info.name:'Chọn học sinh vào chỗ trống')}" onchange="onManualSelectSeat(${idx}, this.value)"><option value="">-- Trống --</option>${options}</select>`:''}</div>
+          <div class="seat-role">${seatEscape(info.role)}</div>
+        </div>`);
+      }
+      container.innerHTML=cards.join('');
     };
 
     window.onManualSelectSeat = function(seatIdx, maHS) {
@@ -3963,7 +4014,7 @@ window.exportTKBAndNotesImages = async function() {
       const desk=fit('BỤC GIẢNG  /  BÀN GIÁO VIÊN',gridW-16,15,10,700,1);
       label(desk.lines[0]||'',width/2,deskY+20,desk.size,'#234e63',700,'center');
       for(let r=0;r<rows;r++) for(let c=0;c<cols;c++){
-        const index=view==='student'?r*cols+c:(rows-1-r)*cols+(cols-1-c);
+        const index=seatIndexForView(r,c,cols,rows,view);
         const s=seats[index];
         const x=gridX+c*(cw+gap), y=gridTop+r*(ch+gap);
         const groupColor=s.group?groupColors[s.group-1]:'#64748b';
