@@ -692,7 +692,7 @@ const RAW_BODY_HTML = `
                 </h3>
                 <p class="text-xs text-slate-400">Tùy biến số dãy, hàng và ghim cố định học sinh mong muốn</p>
               </div>
-              <div class="flex flex-wrap items-center gap-2">
+              <div id="seatEditControls" class="flex flex-wrap items-center gap-2">
                 <div class="flex items-center gap-1 text-xs">
                   <span class="font-semibold text-slate-600">Dãy:</span>
                   <input type="number" id="seatCols" value="4" min="1" max="10" onchange="initSeatingGrid()" class="border rounded-xl p-1.5 w-12 text-center font-bold">
@@ -704,9 +704,17 @@ const RAW_BODY_HTML = `
                 <button id="btnGenerateSeating" onclick="randomizeUnpinnedSeats()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-xl font-bold text-xs shadow transition flex items-center gap-1.5">
                   <i class="fa-solid fa-shuffle"></i> Trộn sơ đồ
                 </button>
-                <button onclick="resetAllSeats()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-2 rounded-xl font-bold text-xs transition">
+                <button id="btnResetSeats" onclick="resetAllSeats()" class="bg-slate-100 hover:bg-slate-200 text-slate-700 px-3 py-2 rounded-xl font-bold text-xs transition">
                   <i class="fa-solid fa-arrow-rotate-left"></i> Đặt lại
                 </button>
+              </div>
+            </div>
+
+            <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span id="seatSaveStatus" class="text-slate-500" role="status">Đang tải sơ đồ...</span>
+              <div id="seatSaveControls" class="hidden flex flex-wrap gap-2">
+                <button id="btnRestoreSeats" type="button" onclick="restoreSavedSeating()" class="px-3 py-2 rounded-xl bg-slate-100 text-slate-700 font-bold">Khôi phục bản lưu</button>
+                <button id="btnSaveSeats" type="button" onclick="saveSeatingPlan()" class="px-3 py-2 rounded-xl bg-blue-600 text-white font-bold disabled:opacity-50"><i class="fa-solid fa-floppy-disk"></i> Lưu sơ đồ</button>
               </div>
             </div>
 
@@ -1360,6 +1368,7 @@ export default function FullAppPage() {
     let currentVpSubView = 'summary';
     let isAllLuckyPoolSelected = true;
     let seatState = [];
+    let seatCols = 4, seatRows = 6, seatSaved = null, seatReady = false, seatDirty = false, seatSaving = false, seatEpoch = 0, seatReadFloor = 0, seatRequestSeq = 0, seatAppliedSeq = 0;
     let isAllSelected = false;
     let editingTaskId = null;
     let isAllBonusSelected = false;
@@ -1460,6 +1469,7 @@ export default function FullAppPage() {
       sessionStorage.setItem('authToken', token);
       currentUser = user;
       groupViewer = null;
+      resetSeatSession();
 
       document.getElementById('loginSection').classList.add('hidden');
       document.getElementById('dashboardSection').classList.remove('hidden');
@@ -1504,6 +1514,7 @@ export default function FullAppPage() {
       currentUser = null;
       groupViewer = null;
       resetHomeroom();
+      resetSeatSession();
       appData = { students: [], tasks: [], bonusPoints: [], violations: [], funds: [], tkbData: { grid: [], notes: { truong: [], nha: [] }, effectiveDate: '' }, appConfig: {} };
       localStorage.removeItem('mrvy_fastCache');
       window.switchTab('tkb');
@@ -1551,6 +1562,8 @@ export default function FullAppPage() {
         if (el) el.classList.toggle('hidden', !(isAdmin || isLopTruong));
       });
 
+      updateSeatControls();
+
       ['btnAddFundThu', 'btnAddFundChi', 'btnAddFundThuong'].forEach(id => {
         const el = document.getElementById(id);
         if (el) el.classList.toggle('hidden', !(isAdmin || isThuQuy));
@@ -1584,7 +1597,7 @@ export default function FullAppPage() {
         window.renderFunds();
         window.renderStudentManagerTable();
         window.renderLuckyStudentPool();
-        window.initSeatingGrid();
+        window.renderSeatingDOM();
       }, 10);
     };
 
@@ -1612,12 +1625,14 @@ export default function FullAppPage() {
 
       // Đồng bộ dữ liệu mới nhất từ Supabase ở chế độ nhẹ (không tải lại ảnh nền nặng)
       const requestToken = getAuthToken();
+      const seatSeq = ++seatRequestSeq;
       window.google.script.run.withSuccessHandler(data => {
         if (!data || !currentUser || getAuthToken() !== requestToken) return;
         groupViewer = data.viewer || null;
         if (groupViewer?.role) currentUser.role = groupViewer.role;
         window.checkRoleAccess();
         window.renderAllViews(data);
+        receiveSeatingPlan(data, seatSeq);
         try {
           localStorage.setItem('mrvy_fastCache:' + currentUser.username, JSON.stringify({ tkbData: data.tkbData, appConfig: data.appConfig }));
         } catch (e) {}
@@ -3704,31 +3719,95 @@ window.exportTKBAndNotesImages = async function() {
       }, 80);
     };
 
-    window.initSeatingGrid = function() {
-      const colsEl = document.getElementById('seatCols');
-      if (!colsEl) return;
-      const cols = parseInt(colsEl.value) || 4;
-      const rows = parseInt(document.getElementById('seatRows').value) || 6;
-      const totalSeats = cols * rows;
-
-      const container = document.getElementById('seatingPlan');
-      container.style.gridTemplateColumns = `repeat(${cols}, minmax(0, 1fr))`;
-
-      const oldPinned = seatState.filter(s => s.isPinned);
-      seatState = [];
-
-      for (let i = 0; i < totalSeats; i++) {
-        const foundPinned = oldPinned.find(p => p.seatIndex === i);
-        seatState.push(foundPinned || { seatIndex: i, maHS: '', hoTen: '', isPinned: false });
-      }
+    function seatEscape(value) { return String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+    function seatManager() {
+      const r = String(groupViewer?.role || currentUser?.role || '').trim().toLowerCase();
+      return !!currentUser && (r === 'admin' || r === 'loptruong' || r.includes('lớp trưởng') || r.includes('lop truong'));
+    }
+    function canEditSeats() { return seatManager() && seatReady && !seatSaving; }
+    function blankSeat(i) { return { seatIndex: i, maHS: '', hoTen: '', isPinned: false }; }
+    function resetSeatSession() {
+      seatEpoch++; seatReadFloor = 0; seatRequestSeq = 0; seatAppliedSeq = 0;
+      seatCols = 4; seatRows = 6; seatSaved = null; seatReady = false; seatDirty = false; seatSaving = false; seatState = [];
+      document.getElementById('seatCols').value = 4;
+      document.getElementById('seatRows').value = 6;
       window.renderSeatingDOM();
+    }
+    function updateSeatControls() {
+      const editable = canEditSeats();
+      ['seatEditControls','seatSaveControls'].forEach(id => document.getElementById(id)?.classList.toggle('hidden', !seatManager()));
+      ['seatCols','seatRows','btnGenerateSeating','btnResetSeats','btnRestoreSeats'].forEach(id => { const el=document.getElementById(id); if(el)el.disabled=!editable; });
+      const btn = document.getElementById('btnSaveSeats');
+      if(btn)btn.disabled = !editable || !seatDirty;
+      const status = document.getElementById('seatSaveStatus');
+      if(status) {
+        const occupied = seatState.filter(s=>s.maHS).length;
+        const prefix = `${occupied}/${seatCols*seatRows} chỗ · `;
+        status.textContent = !seatReady ? 'Đang tải sơ đồ (nếu lâu, bấm tải lại)' : prefix + (seatSaving ? 'Đang lưu...' : seatDirty ? 'Có thay đổi chưa lưu' : seatSaved ? 'Đã lưu · ' + new Date(seatSaved.updatedAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}) : 'Chưa có sơ đồ lưu');
+        status.className = 'text-xs ' + (seatDirty ? 'text-amber-700 font-bold' : 'text-slate-500');
+      }
+    }
+    function applySavedSeating(plan) {
+      seatSaved = plan;
+      seatCols = plan?.cols || 4; seatRows = plan?.rows || 6;
+      const students = new Map(appData.students.map(s=>[String(s.maHS),s]));
+      seatState = Array.from({length:seatCols*seatRows}, (_,i)=>{
+        const stored=plan?.seats?.[i]; const st=students.get(stored?.maHS);
+        return st ? {seatIndex:i,maHS:String(st.maHS),hoTen:st.hoTen,isPinned:stored.isPinned===true} : blankSeat(i);
+      });
+      document.getElementById('seatCols').value=seatCols;
+      document.getElementById('seatRows').value=seatRows;
+      seatDirty=false; seatReady=true;
+      window.renderSeatingDOM();
+    }
+    function receiveSeatingPlan(data, seq) {
+      if (data.seatingPlan === undefined || seq <= seatReadFloor || seq < seatAppliedSeq || seatSaving || seatDirty) return;
+      const plan=data.seatingPlan;
+      if(plan!==null && (!Number.isInteger(plan.cols)||plan.cols<1||plan.cols>10||!Number.isInteger(plan.rows)||plan.rows<1||plan.rows>15||!Array.isArray(plan.seats)||plan.seats.length!==plan.cols*plan.rows||typeof plan.revision!=='string'||!plan.revision)) return;
+      seatAppliedSeq=seq;
+      applySavedSeating(plan);
+    }
+    function seatChanged() { seatDirty = true; window.renderSeatingDOM(); }
+    window.restoreSavedSeating = function() {
+      if(!canEditSeats())return;
+      if(seatDirty && !confirm('Bỏ thay đổi chưa lưu và tải lại sơ đồ đã lưu?'))return;
+      applySavedSeating(seatSaved);
+      window.loadData();
+    };
+    window.saveSeatingPlan = function() {
+      if(!canEditSeats() || !seatDirty)return;
+      const token=getAuthToken(), epoch=seatEpoch;
+      const plan={cols:seatCols,rows:seatRows,seats:seatState.map(s=>({maHS:String(s.maHS||''),isPinned:!!s.isPinned}))};
+      seatSaving=true; window.renderSeatingDOM();
+      const fail=err=>{if(epoch!==seatEpoch||token!==getAuthToken())return;seatSaving=false;window.renderSeatingDOM();alert(err?.message||'Không lưu được sơ đồ. Thay đổi vẫn được giữ để thử lại.');};
+      window.google.script.run.withSuccessHandler(res=>{
+        if(epoch!==seatEpoch||token!==getAuthToken())return;
+        if(!res?.success){fail(res);return;}
+        seatReadFloor=seatRequestSeq; seatSaving=false; applySavedSeating(res.plan);
+      }).withFailureHandler(fail).saveClassSeatingPlan(plan,seatSaved?.revision||null,token);
+    };
+    window.initSeatingGrid = function() {
+      if(!canEditSeats())return;
+      const colsEl=document.getElementById('seatCols'), rowsEl=document.getElementById('seatRows');
+      const cols=Math.min(10,Math.max(1,parseInt(colsEl.value)||4)), rows=Math.min(15,Math.max(1,parseInt(rowsEl.value)||6));
+      if(cols===seatCols&&rows===seatRows){colsEl.value=cols;rowsEl.value=rows;return;}
+      const lost=seatState.some((s,i)=>s.maHS&&(Math.floor(i/seatCols)>=rows||i%seatCols>=cols));
+      if(lost&&!confirm('Thu nhỏ sơ đồ sẽ bỏ các chỗ nằm ngoài kích thước mới. Tiếp tục?')){colsEl.value=seatCols;rowsEl.value=seatRows;return;}
+      const oldCols=seatCols, oldRows=seatRows, oldSeats=seatState;
+      seatCols=cols; seatRows=rows; colsEl.value=cols; rowsEl.value=rows;
+      seatState=Array.from({length:cols*rows},(_,i)=>{
+        const r=Math.floor(i/cols),c=i%cols;
+        return r<oldRows&&c<oldCols&&oldSeats[r*oldCols+c]?{...oldSeats[r*oldCols+c],seatIndex:i}:blankSeat(i);
+      });
+      seatChanged();
     };
 
     window.renderSeatingDOM = function() {
       const container = document.getElementById('seatingPlan');
       if (!container) return;
-      const r = (currentUser && currentUser.role) ? currentUser.role.toLowerCase() : '';
-      const canManage = (r === 'admin' || r === 'loptruong' || r.includes('lớp trưởng'));
+      const canManage = canEditSeats();
+      container.style.gridTemplateColumns = `repeat(${seatCols}, minmax(112px, 1fr))`;
+      updateSeatControls();
 
       container.innerHTML = seatState.map((seat, idx) => `
         <div class="p-2.5 rounded-2xl border transition relative flex flex-col justify-between min-h-[90px] ${seat.isPinned ? 'bg-amber-50 border-amber-300 shadow-sm' : (seat.hoTen ? 'bg-white border-emerald-200 shadow-sm' : 'bg-slate-50/70 border-dashed border-slate-300')}">
@@ -3744,16 +3823,17 @@ window.exportTKBAndNotesImages = async function() {
             ${canManage ? `
               <select onchange="onManualSelectSeat(${idx}, this.value)" class="w-full text-xs font-bold p-1 rounded-lg border border-transparent hover:border-slate-300 bg-transparent outline-none truncate ${seat.hoTen ? 'text-slate-800' : 'text-slate-400 italic'}">
                 <option value="">-- Trống --</option>
-                ${appData.students.map(st => `<option value="${st.maHS}" ${st.maHS === seat.maHS ? 'selected' : ''}>${st.hoTen}</option>`).join('')}
+                ${appData.students.map(st => `<option value="${seatEscape(st.maHS)}" ${st.maHS === seat.maHS ? 'selected' : ''}>${seatEscape(st.hoTen)}</option>`).join('')}
               </select>
-            ` : `<div class="font-bold text-xs text-slate-800 truncate text-center">${seat.hoTen || '<span class="text-slate-300 font-normal italic">Trống</span>'}</div>`}
+            ` : `<div class="font-bold text-xs text-slate-800 truncate text-center">${seatEscape(seat.hoTen) || '<span class="text-slate-300 font-normal italic">Trống</span>'}</div>`}
           </div>
-          <div class="text-[10px] text-slate-400 text-center font-mono">${seat.maHS || ''}</div>
+          <div class="text-[10px] text-slate-400 text-center font-mono">${seatEscape(seat.maHS)}</div>
         </div>
       `).join('');
     };
 
     window.onManualSelectSeat = function(seatIdx, maHS) {
+      if(!canEditSeats() || !seatState[seatIdx])return;
       if (!maHS) {
         seatState[seatIdx] = { ...seatState[seatIdx], maHS: '', hoTen: '', isPinned: false };
       } else {
@@ -3765,16 +3845,18 @@ window.exportTKBAndNotesImages = async function() {
           seatState[seatIdx] = { ...seatState[seatIdx], maHS: student.maHS, hoTen: student.hoTen, isPinned: true };
         }
       }
-      window.renderSeatingDOM();
+      seatChanged();
     };
 
     window.togglePinSeat = function(seatIdx) {
+      if(!canEditSeats() || !seatState[seatIdx])return;
       if (!seatState[seatIdx].maHS) { alert('Vui lòng chọn học sinh trước khi ghim cố định!'); return; }
       seatState[seatIdx].isPinned = !seatState[seatIdx].isPinned;
-      window.renderSeatingDOM();
+      seatChanged();
     };
 
     window.randomizeUnpinnedSeats = function() {
+      if(!canEditSeats())return;
       const pinnedMaHSList = seatState.filter(s => s.isPinned && s.maHS).map(s => s.maHS);
       const availableStudents = appData.students.filter(s => !pinnedMaHSList.includes(s.maHS));
       const shuffled = [...availableStudents].sort(() => 0.5 - Math.random());
@@ -3792,13 +3874,14 @@ window.exportTKBAndNotesImages = async function() {
           }
         }
       });
-      window.renderSeatingDOM();
+      seatChanged();
     };
 
     window.resetAllSeats = function() {
+      if(!canEditSeats())return;
       if (confirm('Bạn có muốn đặt lại toàn bộ sơ đồ chỗ ngồi về trạng thái trống?')) {
         seatState.forEach(seat => { seat.maHS = ''; seat.hoTen = ''; seat.isPinned = false; });
-        window.renderSeatingDOM();
+        seatChanged();
       }
     };
 
