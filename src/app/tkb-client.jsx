@@ -15,7 +15,7 @@ const RAW_BODY_HTML = `
     #tkbTools button.hidden { display:none; }
     #tkbExportCard { min-width:0; padding:12px; }
     #tkbTableScroll { width:100%; overflow:auto; max-height:72vh; overscroll-behavior:contain; border:1px solid #dbe3ec; border-radius:10px; }
-    #tkbMainTable { width:100%; min-width:690px; table-layout:fixed; border-collapse:separate; border-spacing:0; font-size:12px; }
+    #tkbMainTable { width:100%; min-width:610px; table-layout:fixed; border-collapse:separate; border-spacing:0; font-size:12px; }
     #tkbMainTable th { position:sticky; top:0; z-index:2; }
     #tkbMainTable th:first-child { width:84px; left:0; z-index:3; }
     #tkbMainTable th:not(:first-child) { min-width:0; }
@@ -41,7 +41,7 @@ const RAW_BODY_HTML = `
     #tkbSourceOverlay { position:absolute; inset:0; pointer-events:none; }
     .tkb-overlay-box { position:absolute; border:2px solid #2563eb; background:#2563eb18; box-sizing:border-box; }
     #tkbSourceWrap.tkb-picking { cursor:crosshair; }
-    #tkbAIReviewTable { border-collapse:separate; border-spacing:0; width:100%; min-width:585px; table-layout:fixed; font-size:11px; }
+    #tkbAIReviewTable { border-collapse:separate; border-spacing:0; width:100%; min-width:520px; table-layout:fixed; font-size:11px; }
     #tkbAIReviewTable th { position:sticky; top:0; z-index:2; background:#e9eff6; padding:7px 3px; border-bottom:1px solid #cbd5e1; }
     #tkbAIReviewTable th:first-child { width:49px; left:0; z-index:3; }
     #tkbAIReviewTable td { padding:2px; border-bottom:1px solid #e2e8f0; border-right:1px solid #e2e8f0; }
@@ -54,7 +54,7 @@ const RAW_BODY_HTML = `
     #tkbReviewStatus progress { width:100%; height:8px; accent-color:#2563eb; }
     #tkbAIWarnings { font-size:11px; max-height:58px; overflow:auto; color:#92400e; background:#fffbeb; border-radius:7px; padding:5px 8px; }
     #tkbSelectedCrop { max-width:100%; max-height:100px; object-fit:contain; background:#fff; border:1px solid #e2e8f0; }
-    @media(max-width:767px) { #tkbToolbar { padding:9px; gap:6px; } #tkbTools { width:100%; } #tkbExportCard { padding:7px; } #tkbMainTable { min-width:650px; } #tkbReviewBody { display:flex; flex-direction:column; overflow:auto; } #tkbReviewBody>section { flex:none; } #tkbSourceScroll { height:28vh; height:28dvh; flex:none!important; } #tkbResultScroll { max-height:46vh; max-height:46dvh; flex:none!important; } #tkbReviewHeader,#tkbReviewFooter { padding:7px; } #tkbReviewPanel button { padding:6px 8px; } }
+    @media(max-width:767px) { #tkbToolbar { padding:9px; gap:6px; } #tkbTools { width:100%; } #tkbExportCard { padding:7px; } #tkbMainTable { min-width:575px; } #tkbReviewBody { display:flex; flex-direction:column; overflow:auto; } #tkbReviewBody>section { flex:none; } #tkbSourceScroll { height:28vh; height:28dvh; flex:none!important; } #tkbResultScroll { max-height:46vh; max-height:46dvh; flex:none!important; } #tkbReviewHeader,#tkbReviewFooter { padding:7px; } #tkbReviewPanel button { padding:6px 8px; } }
 
     #studentManagerCard { min-width: 0; padding: 12px; }
     #studentManagerScroll { width: 100%; max-width: 100%; overflow: auto; max-height: 64vh; max-height: 64dvh; overscroll-behavior: contain; }
@@ -366,7 +366,6 @@ const RAW_BODY_HTML = `
                     <th class="p-2.5 border border-slate-600 min-w-[95px]">Thứ 5</th>
                     <th class="p-2.5 border border-slate-600 min-w-[95px]">Thứ 6</th>
                     <th class="p-2.5 border border-slate-600 min-w-[95px]">Thứ 7</th>
-                    <th class="p-2.5 border border-slate-600 min-w-[95px]">Chủ Nhật</th>
                   </tr>
                 </thead>
                 <tbody id="tblFullTKBBody"></tbody>
@@ -1284,7 +1283,7 @@ const RAW_BODY_HTML = `
         <section>
           <div class="flex flex-wrap items-center justify-between gap-2 text-xs"><strong>Ảnh đối chiếu</strong><label>Zoom <input type="range" min="100" max="300" value="100" step="25" oninput="tkbReviewZoom(this.value)" id="tkbZoom" style="width:85px;vertical-align:middle"></label><button type="button" id="tkbToggleSource" onclick="tkbToggleSource()" class="hidden">Ảnh gốc</button></div>
           <div id="tkbSourceScroll" class="tkb-review-scroll"><div id="tkbSourceWrap" onclick="tkbPickPoint(event)"><img id="tkbAIOriginalImage" alt="Ảnh thời khóa biểu" draggable="false"><div id="tkbSourceOverlay"></div></div></div>
-          <div id="tkbManualTools" class="hidden text-xs space-y-1"><div id="tkbManualHint" class="font-bold text-indigo-700"></div><div class="flex flex-wrap items-center gap-2"><label>Số cột ngày <select id="tkbManualDays" class="border rounded p-1"><option value="5">5 (T2–T6)</option><option value="6">6 (T2–T7)</option><option value="7">7 (T2–CN)</option></select></label><button type="button" onclick="tkbBeginManual()">Chọn lại vùng</button><button type="button" id="tkbRunManual" onclick="tkbRunManual()" disabled class="bg-indigo-600 text-white">Quét vùng chọn</button></div></div>
+          <div id="tkbManualTools" class="hidden text-xs space-y-1"><div id="tkbManualHint" class="font-bold text-indigo-700"></div><div class="flex flex-wrap items-center gap-2"><label>Số cột ngày <select id="tkbManualDays" class="border rounded p-1"><option value="5">5 (T2–T6)</option><option value="6">6 (T2–T7)</option></select></label><button type="button" onclick="tkbBeginManual()">Chọn lại vùng</button><button type="button" id="tkbRunManual" onclick="tkbRunManual()" disabled class="bg-indigo-600 text-white">Quét vùng chọn</button></div></div>
           <div id="tkbCellInfo" class="hidden text-xs"><strong id="tkbCellLabel"></strong><div id="tkbCellRaw" class="text-slate-600"></div><canvas id="tkbSelectedCrop" class="hidden"></canvas></div>
         </section>
         <section>
@@ -1976,15 +1975,15 @@ export default function FullAppPage() {
       // 1. Tính ngày trong tuần hiện tại (Thứ 2 -> Chủ Nhật) và xác định cột ngày hôm nay (0 = Thứ 2 ... 6 = CN)
       const now = new Date();
       const jsDay = now.getDay(); // 0 là CN, 1..6 là T2..T7
-      const todayColIdx = jsDay === 0 ? 6 : jsDay - 1;
+      const todayColIdx = jsDay - 1;
       const monday = new Date(now);
-      monday.setDate(now.getDate() - todayColIdx);
+      monday.setDate(now.getDate() - (jsDay === 0 ? 6 : todayColIdx));
 
-      const dayNames = ['THỨ 2', 'THỨ 3', 'THỨ 4', 'THỨ 5', 'THỨ 6', 'THỨ 7', 'CHỦ NHẬT'];
+      const dayNames = ['THỨ 2', 'THỨ 3', 'THỨ 4', 'THỨ 5', 'THỨ 6', 'THỨ 7'];
       const thead = document.getElementById('tblFullTKBHead');
       if (thead) {
         let headColsHtml = `<th class="p-2.5 border border-slate-600 w-24 bg-[#19376D] align-middle">CA / GIỜ</th>`;
-        for (let d = 0; d < 7; d++) {
+        for (let d = 0; d < 6; d++) {
           const curDate = new Date(monday);
           curDate.setDate(monday.getDate() + d);
           const dd = String(curDate.getDate()).padStart(2, '0');
@@ -2013,7 +2012,7 @@ export default function FullAppPage() {
 
       let dynamicColorIdx = 0;
       (appData.tkbData.grid || []).forEach(row => {
-        (row.cols || []).forEach(cellText => {
+        (row.cols || []).slice(0, 6).forEach(cellText => {
           if (cellText) {
             const firstLine = String(cellText).split('\n')[0].trim().toLowerCase();
             if (firstLine && !subjectColorMap[firstLine]) {
@@ -2039,7 +2038,7 @@ export default function FullAppPage() {
         if (cfg.type === 'header') {
           tbody.innerHTML += `
             <tr style="background-color: ${cfg.bg}; color: ${cfg.color}; font-weight: 800;" class="text-[11px] uppercase tracking-wider">
-              <td colspan="8" class="p-1.5 border border-slate-200 text-center">${cfg.label}</td>
+              <td colspan="7" class="p-1.5 border border-slate-200 text-center">${cfg.label}</td>
             </tr>
           `;
         } else {
@@ -2050,7 +2049,7 @@ export default function FullAppPage() {
           const isFirstOfSession = (cfg.id === 'S1' || cfg.id === 'C1');
           const isLastOfSession = (cfg.id === 'S5' || cfg.id === 'C4');
 
-          for (let d = 0; d < 7; d++) {
+          for (let d = 0; d < 6; d++) {
             const isToday = (d === todayColIdx);
             const rawContent = String(rowData.cols[d] || '');
             const lines = rawContent.split('\n').filter(l => l.trim() !== '');
@@ -2430,7 +2429,8 @@ window.exportTKBAndNotesImages = async function() {
         if (cells.length >= 2 && /^[1-5]$/.test(cells[0].trim())) {
           cells = cells.slice(1);
         }
-        const mapped = [0, 1, 2, 3, 4, 5, 6].map(i => normalizeSubjectFromText(cells[i] || ''));
+        const mapped = [0, 1, 2, 3, 4, 5].map(i => normalizeSubjectFromText(cells[i] || ''));
+        mapped.push('');
         if (mapped.some(Boolean) || cells.length >= 5) {
           validRows.push(mapped);
         }
@@ -2448,7 +2448,7 @@ window.exportTKBAndNotesImages = async function() {
 
     // Local timetable OCR
     const tkbAIIds = ['S1', 'S2', 'S3', 'S4', 'S5', 'C1', 'C2', 'C3', 'C4'];
-    const tkbAIDays = ['Thứ 2','Thứ 3','Thứ 4','Thứ 5','Thứ 6','Thứ 7','Chủ nhật'];
+    const tkbAIDays = ['Thứ 2','Thứ 3','Thứ 4','Thứ 5','Thứ 6','Thứ 7'];
     let tkbAIDraft = null;
 
     function validateTKBAIClient(grid) {
@@ -2460,7 +2460,7 @@ window.exportTKBAndNotesImages = async function() {
         if (!Array.isArray(row.cols) || row.cols.length !== 7 || row.cols.some(s => typeof s !== 'string')) {
           throw new Error('Dữ liệu ở hàng ' + id + ' không đủ 7 ô.');
         }
-        return { id, cols: row.cols.slice() };
+        return { id, cols: [...row.cols.slice(0, 6), ''] };
       });
     }
 
@@ -2482,9 +2482,9 @@ window.exportTKBAndNotesImages = async function() {
     window.tkbSetSubject=function(select){if(!tkbSelected||!tkbAIDraft||!select.value)return;const [r,i]=tkbSelected.split('-'),value=select.value==='__blank'?'':select.value;const row=tkbAIDraft.find(x=>x.id===r);if(row)row.cols[Number(i)]=value;const el=te('tkbAIReviewTable').querySelector('textarea[data-key="'+tkbSelected+'"]');if(el)el.value=value;select.value='';window.tkbVerifyCell();};
     window.tkbNextFlag=function(){const arr=[...tkbFlags];if(!arr.length)return;const key=arr[(arr.indexOf(tkbSelected)+1)%arr.length];const el=te('tkbAIReviewTable').querySelector('textarea[data-key="'+key+'"]');if(el){el.focus({preventScroll:true});el.scrollIntoView({block:'nearest',inline:'nearest'});tkbSelectCell(key);}};
     window.closeTKBAIReview=function(){if(tkbBusy){if(!confirm('Dừng xem kết quả? Quá trình OCR sẽ dừng sau bước đang chạy.'))return;}tkbScanVersion++;tkbBusy=false;te('tkbAIReviewModal').classList.add('hidden');te('tkbAIOriginalImage').removeAttribute('src');if(tkbPreviewURL)URL.revokeObjectURL(tkbPreviewURL);tkbPreviewURL='';tkbScanFile=null;tkbAIDraft=null;tkbResult=null;tkbSelected=null;tkbFlags.clear();tkbManualMode=false;tkbRegions=[];tkbCorner=null;};
-    function showTKBAIReview(result){tkbResult=result;tkbAIDraft=validateTKBAIClient(result.grid);tkbFlags=new Set(result.uncertainCells||[]);tkbSelected=null;tkbManualMode=false;tkbOriginalMode=false;te('tkbManualTools').classList.add('hidden');te('tkbSourceWrap').classList.remove('tkb-picking');te('tkbToggleSource').classList.remove('hidden');te('tkbToggleSource').textContent='Ảnh gốc';te('tkbPreviewEffectiveDate').value=result.effectiveDate;te('tkbPreviewDateSource').textContent=result.dateSource==='image'?'Đọc từ ảnh':'Mặc định thứ Hai tuần tới';te('tkbAIOriginalImage').src=result.preview||tkbPreviewURL;te('tkbAIOriginalImage').onload=tkbRenderCrop;te('tkbCellInfo').classList.add('hidden');tkbDrawOverlay();
-      const table=te('tkbAIReviewTable');table.replaceChildren();const head=document.createElement('thead'),h=document.createElement('tr');['Tiết',...tkbAIDays].forEach((v,i)=>{const th=document.createElement('th');th.textContent=i===7?'CN':v;h.appendChild(th);});head.appendChild(h);table.appendChild(head);const body=document.createElement('tbody');
-      tkbAIDraft.forEach((row,ri)=>{if(ri===0||ri===5){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=8;td.className='tkb-session-label';td.textContent=ri===0?'BUỔI SÁNG':'BUỔI CHIỀU';tr.appendChild(td);body.appendChild(tr);}const tr=document.createElement('tr'),label=document.createElement('td');label.className='tkb-row-label';label.textContent='T'+row.id.slice(1);tr.appendChild(label);row.cols.forEach((value,ci)=>{const td=document.createElement('td'),input=document.createElement('textarea'),key=row.id+'-'+ci;input.rows=2;input.maxLength=150;input.value=value;input.dataset.key=key;input.setAttribute('aria-label',row.id+' '+tkbAIDays[ci]);if(tkbFlags.has(key))input.classList.add('tkb-flag');input.onfocus=()=>tkbSelectCell(key);input.oninput=()=>{tkbAIDraft[ri].cols[ci]=input.value;};td.appendChild(input);tr.appendChild(td);});body.appendChild(tr);});table.appendChild(body);const messages=result.warnings||[];te('tkbAIWarnings').textContent=messages.join(' • ');te('tkbAIWarnings').classList.toggle('hidden',!messages.length);tkbFlagCount();}
+    function showTKBAIReview(result){tkbResult=result;tkbAIDraft=validateTKBAIClient(result.grid);tkbFlags=new Set((result.uncertainCells||[]).filter(key=>/^[SC][1-5]-[0-5]$/.test(key)));tkbSelected=null;tkbManualMode=false;tkbOriginalMode=false;te('tkbManualTools').classList.add('hidden');te('tkbSourceWrap').classList.remove('tkb-picking');te('tkbToggleSource').classList.remove('hidden');te('tkbToggleSource').textContent='Ảnh gốc';te('tkbPreviewEffectiveDate').value=result.effectiveDate;te('tkbPreviewDateSource').textContent=result.dateSource==='image'?'Đọc từ ảnh':'Mặc định thứ Hai tuần tới';te('tkbAIOriginalImage').src=result.preview||tkbPreviewURL;te('tkbAIOriginalImage').onload=tkbRenderCrop;te('tkbCellInfo').classList.add('hidden');tkbDrawOverlay();
+      const table=te('tkbAIReviewTable');table.replaceChildren();const head=document.createElement('thead'),h=document.createElement('tr');['Tiết',...tkbAIDays].forEach((v,i)=>{const th=document.createElement('th');th.textContent=v;h.appendChild(th);});head.appendChild(h);table.appendChild(head);const body=document.createElement('tbody');
+      tkbAIDraft.forEach((row,ri)=>{if(ri===0||ri===5){const tr=document.createElement('tr'),td=document.createElement('td');td.colSpan=7;td.className='tkb-session-label';td.textContent=ri===0?'BUỔI SÁNG':'BUỔI CHIỀU';tr.appendChild(td);body.appendChild(tr);}const tr=document.createElement('tr'),label=document.createElement('td');label.className='tkb-row-label';label.textContent='T'+row.id.slice(1);tr.appendChild(label);row.cols.slice(0,6).forEach((value,ci)=>{const td=document.createElement('td'),input=document.createElement('textarea'),key=row.id+'-'+ci;input.rows=2;input.maxLength=150;input.value=value;input.dataset.key=key;input.setAttribute('aria-label',row.id+' '+tkbAIDays[ci]);if(tkbFlags.has(key))input.classList.add('tkb-flag');input.onfocus=()=>tkbSelectCell(key);input.oninput=()=>{tkbAIDraft[ri].cols[ci]=input.value;};td.appendChild(input);tr.appendChild(td);});body.appendChild(tr);});table.appendChild(body);const messages=result.warnings||[];te('tkbAIWarnings').textContent=messages.join(' • ');te('tkbAIWarnings').classList.toggle('hidden',!messages.length);tkbFlagCount();}
     window.tkbBeginManual=function(){if(tkbBusy||!tkbScanFile)return;tkbManualMode=true;tkbRegions=[];tkbCorner=null;tkbOriginalMode=true;te('tkbAIOriginalImage').src=tkbPreviewURL;te('tkbSourceWrap').classList.add('tkb-picking');te('tkbManualTools').classList.remove('hidden');te('tkbToggleSource').classList.add('hidden');te('tkbCellInfo').classList.add('hidden');te('tkbManualHint').textContent='Buổi sáng: chạm góc trên trái ô môn đầu tiên (không lấy tiêu đề và cột tiết), rồi góc dưới phải của cả 5 tiết.';te('tkbRunManual').disabled=true;tkbDrawOverlay();tkbControls();};
     window.tkbPickPoint=function(event){if(!tkbManualMode||tkbRegions.length>=2)return;const rect=te('tkbAIOriginalImage').getBoundingClientRect();if(!rect.width||!rect.height)return;const x=Math.max(0,Math.min(1,(event.clientX-rect.left)/rect.width)),y=Math.max(0,Math.min(1,(event.clientY-rect.top)/rect.height));if(!tkbCorner){tkbCorner={x,y};te('tkbManualHint').textContent='Chạm góc dưới phải vùng môn học '+(tkbRegions.length?'buổi chiều.':'buổi sáng.');}else{const box={x1:Math.min(x,tkbCorner.x),x2:Math.max(x,tkbCorner.x),y1:Math.min(y,tkbCorner.y),y2:Math.max(y,tkbCorner.y)};tkbCorner=null;if(box.x2-box.x1<.15||box.y2-box.y1<.08){te('tkbManualHint').textContent='Vùng quá nhỏ, chọn lại hai góc.';tkbDrawOverlay();return;}tkbRegions.push(box);te('tkbManualHint').textContent=tkbRegions.length===1?'Buổi chiều: chọn hai góc bao quanh 4 tiết, chỉ lấy cột ngày.':'Đã chọn hai vùng. Chọn số cột ngày rồi bấm Quét vùng chọn.';te('tkbRunManual').disabled=tkbRegions.length!==2;}tkbDrawOverlay();};
     window.tkbRunManual=function(){if(tkbRegions.length!==2||tkbBusy)return;runTKBScan({manual:{regions:tkbRegions.map(x=>({...x})),days:Number(te('tkbManualDays').value)}});};
