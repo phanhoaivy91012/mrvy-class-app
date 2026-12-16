@@ -594,7 +594,7 @@ const RAW_BODY_HTML = `
             </div>
           </div>
 
-          <div class="bg-white p-3.5 rounded-2xl shadow-sm border border-slate-200 grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-3">
+          <div class="bg-white p-3.5 rounded-2xl shadow-sm border border-slate-200 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
             <div class="flex items-center gap-1 bg-slate-100 p-1 rounded-xl">
               <button onclick="switchViolationSubView('summary')" id="btnSubVpSummary" class="flex-1 py-1.5 rounded-lg text-xs font-bold bg-amber-200/80 text-amber-900 transition shadow-sm">
                 Bảng Điểm
@@ -605,8 +605,14 @@ const RAW_BODY_HTML = `
             </div>
 
             <div>
+              <select id="filterVpYear" aria-label="Năm ghi nhận" onchange="renderViolationsView()" class="w-full p-2 border border-slate-300 rounded-xl text-xs font-semibold bg-slate-50 outline-none">
+                <option value="all">Tất cả các năm</option>
+              </select>
+            </div>
+
+            <div>
               <select id="filterVpMonth" onchange="renderViolationsView()" class="w-full p-2 border border-slate-300 rounded-xl text-xs font-semibold bg-slate-50 outline-none">
-                <option value="all">📅 Cả năm học</option>
+                <option value="all">📅 Tất cả các tháng</option>
                 <option value="1">Tháng 1</option><option value="2">Tháng 2</option><option value="3">Tháng 3</option>
                 <option value="4">Tháng 4</option><option value="5">Tháng 5</option><option value="6">Tháng 6</option>
                 <option value="7">Tháng 7</option><option value="8">Tháng 8</option><option value="9">Tháng 9</option>
@@ -666,7 +672,7 @@ const RAW_BODY_HTML = `
                   <th class="p-3">Danh Mục</th>
                   <th class="p-3 text-center">Điểm</th>
                   <th class="p-3">Chi Tiết / Lý Do</th>
-                  <th class="p-3">Thời Gian</th>
+                  <th class="p-3">Ngày ghi nhận</th>
                   <th class="p-3">Người Nhập</th>
                   <th id="thVpAction" class="p-3 text-center w-16">Xóa</th>
                 </tr>
@@ -921,6 +927,12 @@ const RAW_BODY_HTML = `
             </div>
             <select id="vpPresetCategory" onchange="onVpCategorySelect()" class="w-full p-2.5 border rounded-xl outline-none font-bold text-blue-700 bg-blue-50/50"></select>
           </div>
+        </div>
+
+        <div class="bg-amber-50 border border-amber-100 p-3 rounded-xl">
+          <label for="vpDateInput" class="block font-bold text-slate-700 mb-1">Ngày xảy ra / ngày ghi nhận *</label>
+          <input type="date" id="vpDateInput" required class="w-full min-w-0 p-2 border border-slate-300 rounded-lg bg-white outline-none font-semibold">
+          <p id="vpDateHelp" class="text-[11px] text-slate-600 mt-1"></p>
         </div>
 
         <div class="grid grid-cols-2 gap-3 bg-slate-50 p-3 rounded-2xl border">
@@ -3390,6 +3402,13 @@ window.exportTKBAndNotesImages = async function() {
       if (!modal) return;
       const detailInput = document.getElementById('vpDetailInput');
       if (detailInput) detailInput.value = '';
+      const dateInput = document.getElementById('vpDateInput');
+      const today = hrToday();
+      const canBackdate = String(currentUser?.role || '').toLowerCase() === 'admin';
+      dateInput.max = today;
+      dateInput.value = today;
+      dateInput.readOnly = !canBackdate;
+      document.getElementById('vpDateHelp').textContent = canBackdate ? 'Chọn ngày thực tế để nhập bù; số liệu được tính vào đúng tuần và tháng.' : 'GVCN có quyền nhập bù ngày trước.';
       window.onVpTypeChange();
 
       const container = document.getElementById('vpStudentCheckList');
@@ -3421,6 +3440,10 @@ window.exportTKBAndNotesImages = async function() {
       const category = document.getElementById('vpPresetCategory').value;
       const score = parseFloat(document.getElementById('vpScoreInput').value) || 0;
       const detail = document.getElementById('vpDetailInput').value.trim();
+      const date = document.getElementById('vpDateInput').value;
+      const today = hrToday();
+      if (!date || vpDateISO(date) !== date || date > today) return alert('Vui lòng chọn ngày ghi nhận hợp lệ, không sau ngày hôm nay.');
+      if (date !== today && String(currentUser?.role || '').toLowerCase() !== 'admin') return alert('Chỉ GVCN được nhập bù ngày trước.');
 
       if (!category) return alert('Chưa có danh mục ghi nhận phù hợp.');
       if (category.startsWith('Khác') && !detail) {
@@ -3436,6 +3459,7 @@ window.exportTKBAndNotesImages = async function() {
       if (selectedStudents.length === 0) { alert('Vui lòng chọn ít nhất 1 học sinh!'); return; }
 
       const batchObj = {
+        date,
         loai: type,
         danhMuc: category,
         diem: score,
@@ -3448,14 +3472,28 @@ window.exportTKBAndNotesImages = async function() {
       btn.innerText = 'Đang lưu...';
       btn.disabled = true;
 
+      const requestToken = getAuthToken();
       window.google.script.run.withSuccessHandler(res => {
         btn.innerText = 'Lưu Tất Cả';
         btn.disabled = false;
+        if (requestToken !== getAuthToken()) return;
         if (res.success) {
           window.closeViolationBatchModal();
+          if (date !== today) {
+            refreshVpYears(date.slice(0,4));
+            document.getElementById('filterVpYear').value = date.slice(0,4);
+            document.getElementById('filterVpMonth').value = String(Number(date.slice(5,7)));
+            document.getElementById('filterVpWeek').value = String(getWeekOfMonthFromDateStr(date));
+            window.switchViolationSubView('history');
+          }
           window.loadData();
+          if (hrData && !hrDirty && !hrBusy) window.loadHomeroom(true);
         } else alert('Lỗi: ' + res.message);
-      }).addBatchViolations(batchObj, getAuthToken());
+      }).withFailureHandler(err => {
+        btn.innerText = 'Lưu Tất Cả';
+        btn.disabled = false;
+        if (requestToken === getAuthToken()) alert(err?.message || 'Không lưu được ghi nhận.');
+      }).addBatchViolations(batchObj, requestToken);
     };
 
     window.openVpConfigModal = function() {
@@ -3533,24 +3571,46 @@ window.exportTKBAndNotesImages = async function() {
       }).saveVpPresetsConfig(VP_PRESETS, getAuthToken());
     };
 
+    function vpDateISO(value) {
+      const s = String(value || '').trim();
+      const match = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s|$)/);
+      const iso = match ? match[3] + '-' + match[2].padStart(2,'0') + '-' + match[1].padStart(2,'0') : (/^\d{4}-\d{2}-\d{2}(?:T|\s|$)/.test(s) ? s.slice(0,10) : '');
+      if (!iso) return '';
+      const d = new Date(iso + 'T00:00:00Z');
+      return Number.isFinite(d.getTime()) && d.toISOString().slice(0,10) === iso ? iso : '';
+    }
+
     function getWeekOfMonthFromDateStr(dateStr) {
-      if (!dateStr) return 1;
-      const clean = dateStr.split(' ')[0].trim();
-      const parts = clean.includes('/') ? clean.split('/') : clean.split('-');
-      if (parts.length >= 3) {
-        const day = parseInt(parts[0], 10);
-        const month = parseInt(parts[1], 10) - 1;
-        const year = parseInt(parts[2], 10);
-        const firstDayOfMonth = new Date(year, month, 1);
-        const dayOfWeekOfFirst = (firstDayOfMonth.getDay() + 6) % 7;
-        return Math.ceil((day + dayOfWeekOfFirst) / 7);
-      }
-      return 1;
+      const iso = vpDateISO(dateStr);
+      if (!iso) return null;
+      const first = new Date(iso.slice(0,7) + '-01T00:00:00Z');
+      return Math.ceil((Number(iso.slice(8,10)) + (first.getUTCDay() + 6) % 7) / 7);
+    }
+
+    function refreshVpYears(extraYear) {
+      const el = document.getElementById('filterVpYear');
+      if (!el) return;
+      const selected = el.value || 'all';
+      const years = new Set([hrToday().slice(0,4), ...appData.violations.map(v => vpDateISO(v.ngay).slice(0,4)).filter(Boolean)]);
+      if (extraYear && /^\d{4}$/.test(extraYear)) years.add(extraYear);
+      if (/^\d{4}$/.test(selected)) years.add(selected);
+      el.innerHTML = '<option value="all">Tất cả các năm</option>' + Array.from(years).sort().reverse().map(y => '<option value="'+y+'">Năm '+y+'</option>').join('');
+      el.value = selected;
+    }
+
+    function vpMatchesPeriod(v, year, month, week) {
+      const iso = vpDateISO(v.ngay);
+      if (year !== 'all' && (!iso || iso.slice(0,4) !== year)) return false;
+      if (month !== 'all' && (!iso || String(Number(iso.slice(5,7))) !== month)) return false;
+      if (week !== 'all' && String(getWeekOfMonthFromDateStr(v.ngay)) !== week) return false;
+      return true;
     }
 
     window.renderViolationsView = function() {
       const filterMonthEl = document.getElementById('filterVpMonth');
       if (!filterMonthEl) return;
+      refreshVpYears();
+      const filterYear = document.getElementById('filterVpYear').value;
       const filterMonth = filterMonthEl.value;
       const filterWeek = document.getElementById('filterVpWeek').value;
       const r = (currentUser && currentUser.role) ? currentUser.role.toLowerCase() : '';
@@ -3562,10 +3622,7 @@ window.exportTKBAndNotesImages = async function() {
       });
 
       appData.violations.forEach(v => {
-        let month = extractMonthFromDateStr(v.ngay);
-        let week = getWeekOfMonthFromDateStr(v.ngay);
-        if (filterMonth !== 'all' && month !== String(filterMonth)) return;
-        if (filterWeek !== 'all' && String(week) !== String(filterWeek)) return;
+        if (!vpMatchesPeriod(v, filterYear, filterMonth, filterWeek)) return;
 
         const key = String(v.maHS).trim().toLowerCase();
         if (studentMap[key]) {
@@ -3602,13 +3659,8 @@ window.exportTKBAndNotesImages = async function() {
       const thAction = document.getElementById('thVpAction');
       if (thAction) thAction.classList.toggle('hidden', !canManage);
 
-      let filteredVp = appData.violations.filter(v => {
-        let month = extractMonthFromDateStr(v.ngay);
-        let week = getWeekOfMonthFromDateStr(v.ngay);
-        if (filterMonth !== 'all' && month !== String(filterMonth)) return false;
-        if (filterWeek !== 'all' && String(week) !== String(filterWeek)) return false;
-        return true;
-      });
+      const filteredVp = appData.violations.filter(v => vpMatchesPeriod(v, filterYear, filterMonth, filterWeek))
+        .sort((a,b) => vpDateISO(b.ngay).localeCompare(vpDateISO(a.ngay)));
 
       if (filteredVp.length === 0) {
         historyBody.innerHTML = `<tr><td colspan="8" class="p-6 text-center text-slate-400">Không có vi phạm hay khen thưởng nào trong thời gian này!</td></tr>`;
@@ -3655,6 +3707,7 @@ window.exportTKBAndNotesImages = async function() {
     };
 
     window.exportVpExcel = function() {
+      const filterYear = document.getElementById('filterVpYear').value;
       const filterMonth = document.getElementById('filterVpMonth').value;
       const filterWeek = document.getElementById('filterVpWeek').value;
       let html = `
@@ -3662,7 +3715,7 @@ window.exportTKBAndNotesImages = async function() {
         <head><meta charset="utf-8"><title>Thống Kê Nề Nếp Lớp</title></head>
         <body>
           <h2 style="text-align: center; color: #19376D; font-family: Arial;">BẢNG TỔNG HỢP ĐIỂM NỀ NẾP & THI ĐUA HỌC SINH</h2>
-          <p style="text-align: center; font-family: Arial; font-size: 12px;">Tháng: ${filterMonth === 'all' ? 'Cả năm' : filterMonth} | Tuần: ${filterWeek === 'all' ? 'Cả tháng' : 'Tuần ' + filterWeek}</p>
+          <p style="text-align: center; font-family: Arial; font-size: 12px;">Năm: ${filterYear === 'all' ? 'Tất cả' : filterYear} | Tháng: ${filterMonth === 'all' ? 'Tất cả' : filterMonth} | Tuần: ${filterWeek === 'all' ? 'Cả tháng' : 'Tuần ' + filterWeek}</p>
           <table border="1" style="border-collapse: collapse; width: 100%; font-family: Arial; font-size: 11px;">
             <tr style="background-color: #19376D; color: #ffffff; font-weight: bold; text-align: center;">
               <th style="padding: 8px;">STT</th><th style="padding: 8px;">Mã HS</th><th style="padding: 8px;">Họ và Tên</th>
@@ -3688,7 +3741,7 @@ window.exportTKBAndNotesImages = async function() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `ThongKeNenNep_Thang_${filterMonth}_Tuan_${filterWeek}.xls`;
+      a.download = `ThongKeNenNep_Nam_${filterYear}_Thang_${filterMonth}_Tuan_${filterWeek}.xls`;
       document.body.appendChild(a);
       a.click();
       document.body.removeChild(a);
