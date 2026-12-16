@@ -93,7 +93,7 @@ export async function getPublicAppConfig() {
   const defaultCfg = { logoUrl: '', loginBgUrl: '', brandTitle: 'MR Vy', brandSub: 'Hệ thống quản lý', headerSlogan: '10A14 - Đoàn Kết - Học Tốt' };
   try {
     const { data } = await supabase.from('app_config').select('*');
-    if (data) data.forEach(r => { if (r.key) defaultCfg[r.key] = r.value || ''; });
+    if (data) data.forEach(r => { if (r.key && r.key !== VP_PRESET_CONFIG_KEY) defaultCfg[r.key] = r.value || ''; });
   } catch (e) {}
   return defaultCfg;
 }
@@ -258,7 +258,7 @@ export async function getInitialData(authToken) {
     if (row) viewer = { username: row.username, role: row.role, toSo: row.to_so ?? null, isToTruong: row.is_to_truong === true };
   } catch (e) {}
   const vpPresets = await getVpPresetsConfig();
-  return { students, tasks, bonusPoints, violations, funds, tkbData, appConfig, adminEmail, viewer, seatingPlan: viewer && !tkbRes.error && !uRes.error ? ((tkbRes.data || []).find(r => r.key === 'CLASS_SEATING_PLAN')?.data_json || null) : undefined, vpPresets: vpPresets && (vpPresets.TRU.length > 1 || vpPresets.CONG.length > 1) ? vpPresets : null };
+  return { students, tasks, bonusPoints, violations, funds, tkbData, appConfig, adminEmail, viewer, seatingPlan: viewer && !tkbRes.error && !uRes.error ? ((tkbRes.data || []).find(r => r.key === 'CLASS_SEATING_PLAN')?.data_json || null) : undefined, vpPresets };
 }
 
 export async function updateStudentAccount(studentObj, authToken) {
@@ -633,56 +633,195 @@ export async function penalizeUnfinishedTaskStudents(taskId, authToken) {
   } catch (e) { return { success: false, message: e.message }; }
 }
 
+const VP_PRESET_CONFIG_KEY = 'VP_PRESETS_SAO_DO_2026';
+const VP_TYPES = ['TRU', 'CONG'];
+const VP_OTHER = { name: 'Khác... (Tự nhập điểm & ghi chú)', score: 0 };
+const DEFAULT_GROUP_PRESETS = {
+  "TRU": [
+    {
+      "name": "Nghỉ học không phép",
+      "score": -4
+    },
+    {
+      "name": "Vắng mặt 10 phút đầu giờ (trừ hoạt động của trường)",
+      "score": -10
+    },
+    {
+      "name": "Đi trễ (kể cả chào cờ sau 6h55)",
+      "score": -10
+    },
+    {
+      "name": "Không mang logo, phù hiệu, huy hiệu Đoàn",
+      "score": -6
+    },
+    {
+      "name": "Nói tục, chửi thề",
+      "score": -10
+    },
+    {
+      "name": "Trốn tiết (không vào lớp, ở căn tin trong giờ học)",
+      "score": -20
+    },
+    {
+      "name": "Vi phạm quy chế thi cử / Không lễ phép với thầy cô",
+      "score": -50
+    },
+    {
+      "name": "Vi phạm nề nếp chào cờ / Tập thể dục giữa giờ",
+      "score": -10
+    },
+    {
+      "name": "Trang điểm, sơn móng, nhuộm tóc, sai giày dép / Đạp quai hậu",
+      "score": -10
+    },
+    {
+      "name": "Sử dụng điện thoại trong giờ ra chơi",
+      "score": -10
+    },
+    {
+      "name": "Sai đồng phục / Không tham gia lễ, sinh hoạt theo quy định",
+      "score": -5
+    },
+    {
+      "name": "Đánh nhau / Chất kích thích, gây nghiện / Cờ bạc",
+      "score": -50
+    },
+    {
+      "name": "Mất trật tự ảnh hưởng lớp khác (nói chuyện trong giờ học)",
+      "score": -30
+    },
+    {
+      "name": "Học sinh vi phạm được ghi trong sổ đầu bài",
+      "score": -20
+    },
+    {
+      "name": "Làm bẩn lớp, xả rác trong và ngoài lớp",
+      "score": -5
+    },
+    {
+      "name": "Không vệ sinh bảng, bục giảng, bàn ghế giáo viên",
+      "score": -5
+    },
+    {
+      "name": "Không tắt đèn, quạt trước khi ra về hoặc chào cờ",
+      "score": -10
+    },
+    {
+      "name": "Lấy sổ sao đỏ trễ sau 6h50",
+      "score": -10
+    },
+    {
+      "name": "Sao đỏ không trực",
+      "score": -100
+    },
+    {
+      "name": "Nộp sổ trực trễ quy định (trước 9h thứ Bảy)",
+      "score": -50
+    },
+    {
+      "name": "Sao đỏ điểm danh sai / Không điểm danh",
+      "score": -20
+    },
+    {
+      "name": "Không tham gia hoạt động bắt buộc",
+      "score": -15
+    },
+    {
+      "name": "Không hoàn thành NV",
+      "score": -1
+    },
+    {
+      "name": "Khác... (Tự nhập điểm & ghi chú)",
+      "score": 0
+    }
+  ],
+  "CONG": [
+    {
+      "name": "Hoạt động phong trào – Giải Nhất",
+      "score": 30
+    },
+    {
+      "name": "Hoạt động phong trào – Giải Nhì",
+      "score": 20
+    },
+    {
+      "name": "Hoạt động phong trào – Giải Ba",
+      "score": 10
+    },
+    {
+      "name": "Hoạt động phong trào – Giải Khuyến khích",
+      "score": 5
+    },
+    {
+      "name": "Khác... (Tự nhập điểm & ghi chú)",
+      "score": 0
+    }
+  ]
+};
+
+function vpPresetKey(name) {
+  return String(name || '').trim().normalize('NFC').replace(/\s+/g, ' ').toLocaleLowerCase('vi');
+}
+
+function cleanVpPresetConfig(input) {
+  const result = { TRU: [], CONG: [] };
+  for (const type of VP_TYPES) {
+    if (!Array.isArray(input?.[type]) || input[type].length > 500) throw new Error('Danh mục không hợp lệ.');
+    const seen = new Set();
+    for (const row of input[type]) {
+      const name = String(row?.name || '').trim();
+      if (name.startsWith('Khác...')) continue;
+      const key = vpPresetKey(name);
+      const score = Number(row?.score);
+      if (!name || name.length > 300 || row?.score === '' || row?.score == null || !Number.isFinite(score) || (type === 'TRU' ? score > 0 : score < 0)) throw new Error('Tên hoặc số điểm danh mục không hợp lệ.');
+      if (seen.has(key)) throw new Error('Danh mục bị trùng: ' + name);
+      seen.add(key);
+      result[type].push({ name, score });
+    }
+    result[type].push({ ...VP_OTHER });
+  }
+  return result;
+}
+
+function initialVpPresetConfig(rows) {
+  const result = { TRU: [], CONG: [] };
+  for (const type of VP_TYPES) {
+    const seen = new Set();
+    for (const row of [...DEFAULT_GROUP_PRESETS[type], ...(rows || []).filter(r => r.loai === type).map(r => ({ name: r.ten_muc, score: r.diem }))]) {
+      const name = String(row.name || '').trim();
+      if (!name || name.startsWith('Khác...') || name.length > 300) continue;
+      const key = vpPresetKey(name);
+      const score = Number(row.score);
+      if (seen.has(key) || row.score === '' || row.score == null || !Number.isFinite(score) || (type === 'TRU' ? score > 0 : score < 0)) continue;
+      seen.add(key);
+      result[type].push({ name, score });
+    }
+    result[type].push({ ...VP_OTHER });
+  }
+  return result;
+}
+
 export async function getVpPresetsConfig() {
   try {
-    const { data } = await supabase.from('vp_presets').select('*').order('id', { ascending: true });
-    let presets = { TRU: [], CONG: [] };
-    if (data && data.length > 0) {
-      data.forEach(r => {
-        if (r.ten_muc && !r.ten_muc.startsWith('Khác')) {
-          if (r.loai === 'TRU') presets.TRU.push({ name: r.ten_muc.trim(), score: parseFloat(r.diem) || 0 });
-          if (r.loai === 'CONG') presets.CONG.push({ name: r.ten_muc.trim(), score: parseFloat(r.diem) || 0 });
-        }
-      });
-    }
-    presets.TRU.push({ name: "Khác... (Tự nhập điểm & ghi chú)", score: 0 });
-    presets.CONG.push({ name: "Khác... (Tự nhập điểm & ghi chú)", score: 0 });
-    return presets;
+    const { data: saved, error: savedError } = await supabase.from('app_config').select('value').eq('key', VP_PRESET_CONFIG_KEY).maybeSingle();
+    if (savedError) throw savedError;
+    if (saved) return cleanVpPresetConfig(JSON.parse(saved.value));
+    const { data, error } = await supabase.from('vp_presets').select('loai,ten_muc,diem').order('id', { ascending: true });
+    if (error) throw error;
+    return initialVpPresetConfig(data);
   } catch (e) { return null; }
 }
 
 export async function saveVpPresetsConfig(presetsObj, authToken) {
   try {
-    enforceRole(authToken, 'KY_LUAT');
-    await supabase.from('vp_presets').delete().neq('id', 0);
-    const rows = [];
-    (presetsObj.TRU || []).forEach(p => { if (p.name && !p.name.startsWith('Khác')) rows.push({ loai: 'TRU', ten_muc: p.name, diem: p.score }); });
-    (presetsObj.CONG || []).forEach(p => { if (p.name && !p.name.startsWith('Khác')) rows.push({ loai: 'CONG', ten_muc: p.name, diem: p.score }); });
-    if (rows.length > 0) await supabase.from('vp_presets').insert(rows);
-    return { success: true };
+    const actor = await currentActor(authToken);
+    if (!isDisciplineRole(actor.role)) throw new Error('Không có quyền quản lý danh mục.');
+    const clean = cleanVpPresetConfig(presetsObj);
+    const { error } = await supabase.from('app_config').upsert({ key: VP_PRESET_CONFIG_KEY, value: JSON.stringify(clean) }, { onConflict: 'key' });
+    if (error) throw error;
+    return { success: true, presets: clean };
   } catch (e) { return { success: false, message: e.message }; }
 }
-
-const DEFAULT_GROUP_PRESETS = {
-      TRU: [
-        { name: "Đi học muộn / Trễ tiết", score: -2 },
-        { name: "Không mặc đúng đồng phục / Không đeo phù hiệu", score: -2 },
-        { name: "Sử dụng điện thoại trong giờ học", score: -5 },
-        { name: "Mất trật tự / Làm việc riêng trong lớp", score: -2 },
-        { name: "Không thuộc bài / Không làm bài tập", score: -2 },
-        { name: "Vắng học không phép", score: -10 },
-        { name: "Trực nhật bẩn / Quên trực nhật", score: -5 },
-        { name: "Vứt rác bừa bãi trong lớp", score: -3 },
-        { name: "Khác... (Tự nhập điểm & ghi chú)", score: 0 }
-      ],
-      CONG: [
-        { name: "Nhặt được của rơi trả lại người mất", score: 5 },
-        { name: "Giúp đỡ bạn bè / Tham gia dọn vệ sinh gương mẫu", score: 3 },
-        { name: "Đạt thành tích thi đua / Phong trào Đoàn", score: 10 },
-        { name: "Được giáo viên khen ngợi nề nếp", score: 5 },
-        { name: "Khác... (Tự nhập điểm & ghi chú)", score: 0 }
-      ]
-    };
 
 export async function addBatchViolations(batchObj, authToken) {
   try {
@@ -699,13 +838,20 @@ export async function addBatchViolations(batchObj, authToken) {
     const category = String(batchObj.danhMuc || '').trim();
     let score = Number(batchObj.diem);
     if (!['TRU', 'CONG'].includes(loai) || !category || !Number.isFinite(score)) throw new Error('Nội dung hoặc số điểm không hợp lệ.');
-    if (!fullAccess) {
-      const { data: configured, error } = await supabase.from('vp_presets').select('loai,ten_muc,diem');
-      if (error) throw error;
-      const presets = configured?.length ? configured.filter(p => p.loai === loai).map(p => ({ name: String(p.ten_muc || '').trim(), score: Number(p.diem) })) : DEFAULT_GROUP_PRESETS[loai];
-      const preset = presets.find(p => p.name === category && !p.name.startsWith('Khác'));
-      if (!preset || !Number.isFinite(preset.score)) throw new Error('Tổ trưởng chỉ được dùng danh mục và điểm đã quy định.');
+    const custom = category === VP_OTHER.name;
+    if (custom) {
+      if (!fullAccess) throw new Error('Tổ trưởng chỉ được dùng danh mục và điểm đã quy định.');
+      if (!String(batchObj.chiTiet || '').trim() || (loai === 'TRU' ? score > 0 : score < 0)) throw new Error('Điểm hoặc nội dung chi tiết không hợp lệ.');
+    } else {
+      const config = await getVpPresetsConfig();
+      if (!config) throw new Error('Không tải được danh mục. Hãy thử tải lại trang.');
+      const preset = config[loai].find(p => p.name === category);
+      if (!preset) throw new Error('Danh mục đã thay đổi. Hãy tải lại trang.');
       score = preset.score;
+    }
+    if (batchObj.doubleSaoDo === true) {
+      if (String(actor.role || '').trim().toLowerCase() !== 'admin' || loai !== 'TRU' || custom) throw new Error('Chỉ GVCN được áp dụng mức trừ gấp đôi cho danh mục vi phạm.');
+      score *= 2;
     }
     const today = getVNDateString();
     const currentDay = reportDate(today);
@@ -717,7 +863,7 @@ export async function addBatchViolations(batchObj, authToken) {
     const rows = members.map((st, idx) => ({
       id: 'VP_' + now + '_' + crypto.randomBytes(6).toString('hex'), ma_hs: st.username, ho_ten: st.ho_ten,
       loai, danh_muc: category, diem: score,
-      chi_tiet: String(batchObj.chiTiet || category).trim(), ngay_tao: recordDate,
+      chi_tiet: String(batchObj.chiTiet || category).trim() + (batchObj.doubleSaoDo === true ? ' (Sao đỏ: trừ gấp đôi)' : ''), ngay_tao: recordDate,
       nguoi_nhap: String(actor.ho_ten || actor.username) + ' (' + (fullAccess ? actor.role : 'Tổ trưởng ' + actor.to_so) + ')'
     }));
     const { error } = await supabase.from('vi_pham').insert(rows);
