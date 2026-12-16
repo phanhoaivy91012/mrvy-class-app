@@ -708,11 +708,16 @@ export async function addBatchViolations(batchObj, authToken) {
       score = preset.score;
     }
     const today = getVNDateString();
+    const currentDay = reportDate(today);
+    const requestedDay = batchObj.date === undefined ? currentDay : String(batchObj.date).trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(requestedDay) || reportDate(requestedDay) !== requestedDay || requestedDay > currentDay) throw new Error('Ngày ghi nhận không hợp lệ hoặc nằm trong tương lai.');
+    if (requestedDay !== currentDay && String(actor.role || '').trim().toLowerCase() !== 'admin') throw new Error('Chỉ giáo viên chủ nhiệm được nhập bù ngày trước.');
+    const recordDate = requestedDay === currentDay ? today : requestedDay.split('-').reverse().join('/');
     const now = Date.now();
     const rows = members.map((st, idx) => ({
       id: 'VP_' + now + '_' + crypto.randomBytes(6).toString('hex'), ma_hs: st.username, ho_ten: st.ho_ten,
       loai, danh_muc: category, diem: score,
-      chi_tiet: String(batchObj.chiTiet || category).trim(), ngay_tao: today,
+      chi_tiet: String(batchObj.chiTiet || category).trim(), ngay_tao: recordDate,
       nguoi_nhap: String(actor.ho_ten || actor.username) + ' (' + (fullAccess ? actor.role : 'Tổ trưởng ' + actor.to_so) + ')'
     }));
     const { error } = await supabase.from('vi_pham').insert(rows);
