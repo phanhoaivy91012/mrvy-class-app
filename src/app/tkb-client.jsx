@@ -925,7 +925,7 @@ const RAW_BODY_HTML = `
                 <i class="fa-solid fa-gear"></i> Quản lý
               </button>
             </div>
-            <select id="vpPresetCategory" onchange="onVpCategorySelect()" class="w-full p-2.5 border rounded-xl outline-none font-bold text-blue-700 bg-blue-50/50"></select>
+            <select id="vpPresetCategory" onchange="onVpCategorySelect()" class="w-full min-w-0 max-w-full p-2.5 border rounded-xl outline-none font-bold text-blue-700 bg-blue-50/50"></select>
           </div>
         </div>
 
@@ -941,10 +941,14 @@ const RAW_BODY_HTML = `
             <input type="number" id="vpScoreInput" step="1" oninput="updateVpScoreBadge()" class="w-full p-2 border rounded-xl text-center font-bold bg-white outline-none">
           </div>
           <div class="flex items-center justify-center">
-            <span id="vpScoreBadgePreview" class="px-4 py-2 rounded-xl font-extrabold text-sm bg-red-100 text-red-700">-2 điểm</span>
+            <span id="vpScoreBadgePreview" class="px-4 py-2 rounded-xl font-extrabold text-sm bg-red-100 text-red-700">-10 điểm</span>
           </div>
         </div>
 
+        <label id="vpDoubleSaoDoWrap" class="hidden items-center gap-2 bg-amber-50 border border-amber-100 p-2.5 rounded-xl text-xs text-slate-700">
+          <input type="checkbox" id="vpDoubleSaoDo" onchange="onVpDoubleSaoDoChange()" class="w-4 h-4 accent-amber-600">
+          <span>Trừ gấp đôi (chỉ chọn khi học sinh vi phạm là thành viên Đội Sao đỏ)</span>
+        </label>
         <div>
           <label class="block font-bold text-slate-600 uppercase mb-1">
             Nội dung chi tiết <span id="vpNoteRequiredSign" class="text-red-500 hidden">*</span>
@@ -1269,6 +1273,11 @@ const RAW_BODY_HTML = `
       </div>
 
       <div class="overflow-y-auto flex-1 space-y-4 pr-1">
+        <div class="rounded-xl bg-slate-50 border border-slate-200 p-3 text-slate-600 leading-relaxed">
+          Mẫu sổ Sao đỏ 2026. Điểm áp dụng cho mỗi đối tượng/lần theo quy định; GVCN kiểm tra trước khi ghi nhận.
+          Các trường hợp cắt thi đua (không nộp sổ), mất sổ (hạng chót tuần) xử lý riêng, không quy đổi thành điểm.
+          <br>Danh mục có thể thêm, sửa, xóa và lưu; điểm đã ghi trước đây không thay đổi.
+        </div>
         <div class="bg-red-50/60 p-3 rounded-2xl border border-red-200">
           <div class="flex justify-between items-center mb-2">
             <label class="font-bold text-red-600 uppercase text-xs">Lỗi vi phạm (Trừ điểm)</label>
@@ -1422,25 +1431,127 @@ export default function FullAppPage() {
     let isAllVpSelected = false;
 
     const DEFAULT_VP_PRESETS = {
-      TRU: [
-        { name: "Đi học muộn / Trễ tiết", score: -2 },
-        { name: "Không mặc đúng đồng phục / Không đeo phù hiệu", score: -2 },
-        { name: "Sử dụng điện thoại trong giờ học", score: -5 },
-        { name: "Mất trật tự / Làm việc riêng trong lớp", score: -2 },
-        { name: "Không thuộc bài / Không làm bài tập", score: -2 },
-        { name: "Vắng học không phép", score: -10 },
-        { name: "Trực nhật bẩn / Quên trực nhật", score: -5 },
-        { name: "Vứt rác bừa bãi trong lớp", score: -3 },
-        { name: "Khác... (Tự nhập điểm & ghi chú)", score: 0 }
-      ],
-      CONG: [
-        { name: "Nhặt được của rơi trả lại người mất", score: 5 },
-        { name: "Giúp đỡ bạn bè / Tham gia dọn vệ sinh gương mẫu", score: 3 },
-        { name: "Đạt thành tích thi đua / Phong trào Đoàn", score: 10 },
-        { name: "Được giáo viên khen ngợi nề nếp", score: 5 },
-        { name: "Khác... (Tự nhập điểm & ghi chú)", score: 0 }
-      ]
-    };
+  "TRU": [
+    {
+      "name": "Nghỉ học không phép",
+      "score": -4
+    },
+    {
+      "name": "Vắng mặt 10 phút đầu giờ (trừ hoạt động của trường)",
+      "score": -10
+    },
+    {
+      "name": "Đi trễ (kể cả chào cờ sau 6h55)",
+      "score": -10
+    },
+    {
+      "name": "Không mang logo, phù hiệu, huy hiệu Đoàn",
+      "score": -6
+    },
+    {
+      "name": "Nói tục, chửi thề",
+      "score": -10
+    },
+    {
+      "name": "Trốn tiết (không vào lớp, ở căn tin trong giờ học)",
+      "score": -20
+    },
+    {
+      "name": "Vi phạm quy chế thi cử / Không lễ phép với thầy cô",
+      "score": -50
+    },
+    {
+      "name": "Vi phạm nề nếp chào cờ / Tập thể dục giữa giờ",
+      "score": -10
+    },
+    {
+      "name": "Trang điểm, sơn móng, nhuộm tóc, sai giày dép / Đạp quai hậu",
+      "score": -10
+    },
+    {
+      "name": "Sử dụng điện thoại trong giờ ra chơi",
+      "score": -10
+    },
+    {
+      "name": "Sai đồng phục / Không tham gia lễ, sinh hoạt theo quy định",
+      "score": -5
+    },
+    {
+      "name": "Đánh nhau / Chất kích thích, gây nghiện / Cờ bạc",
+      "score": -50
+    },
+    {
+      "name": "Mất trật tự ảnh hưởng lớp khác (nói chuyện trong giờ học)",
+      "score": -30
+    },
+    {
+      "name": "Học sinh vi phạm được ghi trong sổ đầu bài",
+      "score": -20
+    },
+    {
+      "name": "Làm bẩn lớp, xả rác trong và ngoài lớp",
+      "score": -5
+    },
+    {
+      "name": "Không vệ sinh bảng, bục giảng, bàn ghế giáo viên",
+      "score": -5
+    },
+    {
+      "name": "Không tắt đèn, quạt trước khi ra về hoặc chào cờ",
+      "score": -10
+    },
+    {
+      "name": "Lấy sổ sao đỏ trễ sau 6h50",
+      "score": -10
+    },
+    {
+      "name": "Sao đỏ không trực",
+      "score": -100
+    },
+    {
+      "name": "Nộp sổ trực trễ quy định (trước 9h thứ Bảy)",
+      "score": -50
+    },
+    {
+      "name": "Sao đỏ điểm danh sai / Không điểm danh",
+      "score": -20
+    },
+    {
+      "name": "Không tham gia hoạt động bắt buộc",
+      "score": -15
+    },
+    {
+      "name": "Không hoàn thành NV",
+      "score": -1
+    },
+    {
+      "name": "Khác... (Tự nhập điểm & ghi chú)",
+      "score": 0
+    }
+  ],
+  "CONG": [
+    {
+      "name": "Hoạt động phong trào – Giải Nhất",
+      "score": 30
+    },
+    {
+      "name": "Hoạt động phong trào – Giải Nhì",
+      "score": 20
+    },
+    {
+      "name": "Hoạt động phong trào – Giải Ba",
+      "score": 10
+    },
+    {
+      "name": "Hoạt động phong trào – Giải Khuyến khích",
+      "score": 5
+    },
+    {
+      "name": "Khác... (Tự nhập điểm & ghi chú)",
+      "score": 0
+    }
+  ]
+};
 
     let VP_PRESETS = structuredClone(DEFAULT_VP_PRESETS);
 
@@ -3351,6 +3462,10 @@ window.exportTKBAndNotesImages = async function() {
     };
 
     window.onVpTypeChange = function() {
+      const doubleInput = document.getElementById('vpDoubleSaoDo');
+      doubleInput.checked = false;
+      document.getElementById('vpDoubleSaoDoWrap').classList.add('hidden');
+      document.getElementById('vpDoubleSaoDoWrap').classList.remove('flex');
       const typeEl = document.getElementById('vpType');
       const select = document.getElementById('vpPresetCategory');
       if (!typeEl || !select) return;
@@ -3358,7 +3473,7 @@ window.exportTKBAndNotesImages = async function() {
       const type = typeEl.value;
       const list = (VP_PRESETS[type] || []).filter(p => !groupScope() || !p.name.startsWith('Khác'));
       select.innerHTML = list.map(p => `
-        <option value="${p.name}" data-score="${p.score}">${p.name} (${p.score !== 0 ? (p.score > 0 ? '+' : '') + p.score + 'đ' : 'Tùy chọn'})</option>
+        <option value="${hrEscape(p.name)}" data-score="${p.score}">${hrEscape(p.name)} (${p.name.startsWith('Khác...') ? 'Tùy chọn' : (p.score > 0 ? '+' : '') + p.score + 'đ'})</option>
       `).join('');
 
       window.onVpCategorySelect();
@@ -3375,6 +3490,12 @@ window.exportTKBAndNotesImages = async function() {
       if (!selectedOption) return;
 
       const defaultScore = parseFloat(selectedOption.getAttribute('data-score')) || 0;
+      const checkbox = document.getElementById('vpDoubleSaoDo');
+      checkbox.checked = false;
+      const canDouble = String(currentUser?.role || '').toLowerCase() === 'admin' && document.getElementById('vpType').value === 'TRU' && !selectedOption.value.startsWith('Khác...');
+      const doubleWrap = document.getElementById('vpDoubleSaoDoWrap');
+      doubleWrap.classList.toggle('hidden', !canDouble);
+      doubleWrap.classList.toggle('flex', canDouble);
       scoreInput.value = defaultScore;
 
       if (selectedOption.value.startsWith('Khác')) {
@@ -3384,6 +3505,15 @@ window.exportTKBAndNotesImages = async function() {
         scoreInput.readOnly = true;
         if (reqSign) reqSign.classList.add('hidden');
       }
+      window.updateVpScoreBadge();
+    };
+
+    window.onVpDoubleSaoDoChange = function() {
+      const select = document.getElementById('vpPresetCategory');
+      const selected = select.options[select.selectedIndex];
+      if (!selected) return;
+      const score = Number(selected.getAttribute('data-score')) || 0;
+      document.getElementById('vpScoreInput').value = score * (document.getElementById('vpDoubleSaoDo').checked ? 2 : 1);
       window.updateVpScoreBadge();
     };
 
@@ -3458,8 +3588,11 @@ window.exportTKBAndNotesImages = async function() {
 
       if (selectedStudents.length === 0) { alert('Vui lòng chọn ít nhất 1 học sinh!'); return; }
 
+      const doubleSaoDo = document.getElementById('vpDoubleSaoDo').checked;
+      if (doubleSaoDo && !confirm('Xác nhận tất cả học sinh đã chọn là thành viên Đội Sao đỏ và thuộc trường hợp trừ điểm gấp đôi?')) return;
+
       const batchObj = {
-        date,
+        date, doubleSaoDo,
         loai: type,
         danhMuc: category,
         diem: score,
@@ -3506,7 +3639,7 @@ window.exportTKBAndNotesImages = async function() {
         const list = (VP_PRESETS && VP_PRESETS[type]) ? VP_PRESETS[type] : [];
         container.innerHTML = list.filter(p => !p.name.startsWith('Khác')).map(p => `
           <div class="flex items-center gap-2 bg-white p-2 rounded-xl border border-slate-200 shadow-sm">
-            <input type="text" value="${p.name}" class="preset-name-${type} flex-1 p-1.5 border rounded-lg bg-slate-50 outline-none font-medium text-xs">
+            <input type="text" value="${hrEscape(p.name)}" class="preset-name-${type} flex-1 min-w-0 p-1.5 border rounded-lg bg-slate-50 outline-none font-medium text-xs">
             <input type="number" value="${p.score}" class="preset-score-${type} w-20 p-1.5 border rounded-lg bg-slate-50 outline-none text-center font-bold text-xs">
             <button type="button" onclick="removePresetRow(this)" class="text-slate-400 hover:text-red-500 p-1"><i class="fa-solid fa-trash"></i></button>
           </div>
@@ -3530,7 +3663,7 @@ window.exportTKBAndNotesImages = async function() {
       const div = document.createElement('div');
       div.className = "flex items-center gap-2 bg-white p-2 rounded-xl border border-slate-200 shadow-sm";
       div.innerHTML = `
-        <input type="text" value="Mục mới..." class="preset-name-${type} flex-1 p-1.5 border rounded-lg bg-slate-50 outline-none font-medium text-xs">
+        <input type="text" placeholder="Tên mục mới" class="preset-name-${type} flex-1 min-w-0 p-1.5 border rounded-lg bg-slate-50 outline-none font-medium text-xs">
         <input type="number" value="${type === 'TRU' ? -2 : 2}" class="preset-score-${type} w-20 p-1.5 border rounded-lg bg-slate-50 outline-none text-center font-bold text-xs">
         <button type="button" onclick="removePresetRow(this)" class="text-slate-400 hover:text-red-500 p-1"><i class="fa-solid fa-trash"></i></button>
       `;
@@ -3548,14 +3681,19 @@ window.exportTKBAndNotesImages = async function() {
         const scores = document.querySelectorAll(`.preset-score-${type}`);
         for (let i = 0; i < names.length; i++) {
           const val = names[i].value.trim();
-          if (val) list.push({ name: val, score: parseFloat(scores[i].value) || (type === 'TRU' ? -2 : 2) });
+          if (!val) continue;
+          const raw = scores[i].value;
+          const score = Number(raw);
+          if (raw === '' || !Number.isFinite(score) || (type === 'TRU' ? score > 0 : score < 0)) throw new Error('Kiểm tra lại số điểm của mục: ' + val);
+          list.push({ name: val, score });
         }
         list.push({ name: "Khác... (Tự nhập điểm & ghi chú)", score: 0 });
         return list;
       };
 
-      VP_PRESETS.TRU = getList('TRU');
-      VP_PRESETS.CONG = getList('CONG');
+      let pending;
+      try { pending = { TRU: getList('TRU'), CONG: getList('CONG') }; }
+      catch (err) { return alert(err.message); }
 
       const btn = document.getElementById('btnSavePresetConfig');
       btn.innerText = 'Đang lưu...';
@@ -3565,10 +3703,15 @@ window.exportTKBAndNotesImages = async function() {
         btn.innerText = 'Lưu Vào Hệ Thống';
         btn.disabled = false;
         if (res && res.success) {
+          VP_PRESETS = res.presets;
           window.closeVpConfigModal();
           window.onVpTypeChange();
         } else alert('Lỗi: ' + (res ? res.message : 'Không xác định'));
-      }).saveVpPresetsConfig(VP_PRESETS, getAuthToken());
+      }).withFailureHandler(err => {
+        btn.innerText = 'Lưu Vào Hệ Thống';
+        btn.disabled = false;
+        alert(err?.message || 'Không lưu được danh mục.');
+      }).saveVpPresetsConfig(pending, getAuthToken());
     };
 
     function vpDateISO(value) {
@@ -3671,13 +3814,13 @@ window.exportTKBAndNotesImages = async function() {
         <tr class="hover:bg-slate-50 transition">
           <td class="p-3 text-center font-bold text-slate-400">${idx + 1}</td>
           <td class="p-3 font-bold text-slate-800">${v.hoTen} <span class="text-[10px] text-slate-400 block">${v.maHS}</span></td>
-          <td class="p-3 font-semibold text-slate-700">${v.danhMuc || 'Nề nếp'}</td>
+          <td class="p-3 font-semibold text-slate-700">${hrEscape(v.danhMuc || 'Nề nếp')}</td>
           <td class="p-3 text-center">
             <span class="px-2.5 py-0.5 rounded-full font-extrabold text-xs ${v.diem >= 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-700'}">
               ${v.diem >= 0 ? '+' : ''}${v.diem}
             </span>
           </td>
-          <td class="p-3 text-slate-600">${v.chiTiet}</td>
+          <td class="p-3 text-slate-600">${hrEscape(v.chiTiet)}</td>
           <td class="p-3 text-slate-400 text-[11px]">${v.ngay}</td>
           <td class="p-3 text-slate-500 text-[11px] font-medium">${v.nguoiNhap}</td>
           ${canManage ? `
