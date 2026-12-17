@@ -1007,10 +1007,11 @@ function academicRole(role) {
 
 function reportAccess(actor) {
   const r = String(actor.role || '').trim().toLowerCase();
-  const classRole = r === 'admin' || academicRole(r) || isDisciplineRole(r) || ['loptruong','bithu','thuquy'].includes(r) || /lớp trưởng|lop truong|bí thư|bi thu|thủ quỹ|thu quy/.test(r);
+  const activityOnly = ['loppholaodong','lopphovannghe'].includes(r) || /lớp phó lao động|lop pho lao dong|lớp phó văn nghệ|lop pho van nghe/.test(r);
+  const classRole = r === 'admin' || academicRole(r) || isDisciplineRole(r) || activityOnly || ['loptruong','bithu','thuquy'].includes(r) || /lớp trưởng|lop truong|bí thư|bi thu|thủ quỹ|thu quy/.test(r);
   const leader = actor.is_to_truong === true && Number(actor.to_so) >= 1 && Number(actor.to_so) <= 12;
   if (!classRole && !leader) throw new Error('Chỉ GVCN, ban cán sự và tổ trưởng được sử dụng sổ chủ nhiệm.');
-  return { admin: r === 'admin', group: classRole ? null : Number(actor.to_so), role: String(actor.role || 'STUDENT') + (leader ? ' / Tổ trưởng ' + actor.to_so : '') };
+  return { admin: r === 'admin', activityOnly, group: classRole ? null : Number(actor.to_so), role: String(actor.role || 'STUDENT') + (leader ? ' / Tổ trưởng ' + actor.to_so : '') };
 }
 
 function reportPeriod(kind, start) {
@@ -1148,7 +1149,7 @@ export async function getHomeroomReport(kind, start, authToken) {
     if (error) throw error;
     if (prior.error) throw prior.error;
     const previousPlans=(prior.data||[]).filter(r=>String(r.plan||'').trim());
-    return {success:true, period, access, author, closedAt:closed?.closed_at||null, reports:data||[], stats:totals.stats, timingStudents:totals.timingStudents, supportStudents:access.admin?totals.supportStudents:[], previous, previousPlans, expected:access.admin ? totals.expected : []};
+    return {success:true, period, access, author, closedAt:closed?.closed_at||null, reports:data||[], stats:totals.stats, timingStudents:access.activityOnly?[]:totals.timingStudents, supportStudents:access.admin?totals.supportStudents:[], previous, previousPlans, expected:access.admin ? totals.expected : []};
   } catch(e) { return {success:false,message:e.message}; }
 }
 
