@@ -1138,6 +1138,8 @@ const RAW_BODY_HTML = `
 <option value="BiThu">Bí Thư</option>
 <option value="LopPhoHocTap">Lớp Phó Học Tập</option>
 <option value="LopPhoKyLuat">Lớp Phó Kỷ Luật / Trật Tự</option>
+<option value="LopPhoLaoDong">Lớp Phó Lao Động</option>
+<option value="LopPhoVanNghe">Lớp Phó Văn Nghệ</option>
 <option value="ThuQuy">Thủ Quỹ</option>
 </select></div>
         <div><label for="edStudentGroup" class="font-bold text-slate-600">Tổ</label><select class="w-full p-2.5 border rounded-xl" id="edStudentGroup"><option value="">Chưa phân tổ</option><option value="1">Tổ 1</option><option value="2">Tổ 2</option><option value="3">Tổ 3</option><option value="4">Tổ 4</option><option value="5">Tổ 5</option><option value="6">Tổ 6</option><option value="7">Tổ 7</option><option value="8">Tổ 8</option><option value="9">Tổ 9</option><option value="10">Tổ 10</option><option value="11">Tổ 11</option><option value="12">Tổ 12</option></select></div>
@@ -1409,7 +1411,9 @@ export default function FullAppPage() {
     }
     function updateGroupRoleDisplay() {
       if (!currentUser) return;
-      const base = currentUser.role || 'STUDENT';
+      const raw = groupViewer?.role || currentUser.role || 'STUDENT';
+      const labels = {loppholaodong:'Lớp phó lao động',lopphovannghe:'Lớp phó văn nghệ'};
+      const base = labels[String(raw).toLowerCase()] || raw;
       const label = groupViewer?.isToTruong ? (base.toLowerCase() === 'student' ? '' : base + ' · ') + 'Tổ trưởng ' + groupViewer.toSo : base;
       ['userRoleBadge', 'userRoleBadgeMobile'].forEach(id => { const el = document.getElementById(id); if (el) el.innerText = label; });
     }
@@ -1939,7 +1943,7 @@ export default function FullAppPage() {
       if (!tbody) return;
       if (String(currentUser?.role || '').toLowerCase() !== 'admin') { tbody.innerHTML = ''; return; }
       const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-      const roleNames = {student:'Học sinh',loptruong:'Lớp trưởng',bithu:'Bí thư',lopphohoctap:'LP học tập',lopphokyluat:'LP kỷ luật',thuquy:'Thủ quỹ'};
+      const roleNames = {student:'Học sinh',loptruong:'Lớp trưởng',bithu:'Bí thư',lopphohoctap:'LP học tập',lopphokyluat:'LP kỷ luật',loppholaodong:'LP lao động',lopphovannghe:'LP văn nghệ',thuquy:'Thủ quỹ'};
       tbody.innerHTML = appData.students.map((s, idx) => {
         const role = String(s.role || 'STUDENT').toLowerCase();
         const roleText = role === 'student' && s.isToTruong ? 'Tổ trưởng' : (roleNames[role] || s.role || 'Học sinh');
@@ -4137,7 +4141,7 @@ window.exportTKBAndNotesImages = async function() {
       const cfg = appData.appConfig || {};
       const classLabel = String(cfg.headerSlogan || '').split(' - ')[0].trim() || 'Lớp học';
       const students = new Map(appData.students.map(s => [String(s.maHS), s]));
-      const roleNames = { loptruong:'Lớp trưởng', bithu:'Bí thư', lopphohoctap:'LP học tập', lopphokyluat:'LP kỷ luật', thuquy:'Thủ quỹ', lopphovanthemy:'LP văn thể mỹ', lpvanthemy:'LP văn thể mỹ', lphoctap:'LP học tập', lpkyluat:'LP kỷ luật' };
+      const roleNames = { loptruong:'Lớp trưởng', bithu:'Bí thư', lopphohoctap:'LP học tập', lopphokyluat:'LP kỷ luật', loppholaodong:'LP lao động', lopphovannghe:'LP văn nghệ', thuquy:'Thủ quỹ', lopphovanthemy:'LP văn thể mỹ', lpvanthemy:'LP văn thể mỹ', lphoctap:'LP học tập', lpkyluat:'LP kỷ luật' };
       const normalize = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').toLowerCase().replace(/[^a-z0-9]/g,'');
       return {
         classLabel, brand: String(cfg.brandTitle || 'MR Vy'),
@@ -4498,11 +4502,11 @@ window.exportTKBAndNotesImages = async function() {
     const hrEscape = value => String(value ?? '').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
     const hrFields = {positives:'hrPositives',limitations:'hrLimitations',plan:'hrPlan',requests:'hrRequests'};
     const hrLabels = {draft:'Bản nháp',submitted:'Chờ GVCN duyệt',approved:'Đã duyệt',returned:'Cần bổ sung'};
-    const hrRole = v => String(v || '').replace(/lopphohoctap/gi,'Lớp phó học tập').replace(/lopphokyluat/gi,'Lớp phó kỷ luật').replace(/loptruong/gi,'Lớp trưởng').replace(/bithu/gi,'Bí thư').replace(/thuquy/gi,'Thủ quỹ').replace(/admin/gi,'GVCN').replace(/STUDENT\s*\/\s*/gi,'');
+    const hrRole = v => String(v || '').replace(/lopphohoctap/gi,'Lớp phó học tập').replace(/lopphokyluat/gi,'Lớp phó kỷ luật').replace(/loppholaodong/gi,'Lớp phó lao động').replace(/lopphovannghe/gi,'Lớp phó văn nghệ').replace(/loptruong/gi,'Lớp trưởng').replace(/bithu/gi,'Bí thư').replace(/thuquy/gi,'Thủ quỹ').replace(/admin/gi,'GVCN').replace(/STUDENT\s*\/\s*/gi,'');
     function hrCanAccess() {
       if (!groupViewer) return false;
       const r=String(groupViewer.role||'').toLowerCase();
-      return r==='admin'||/^(loptruong|bithu|lopphohoctap|lopphokyluat|thuquy)$/.test(r)||/lớp trưởng|lop truong|bí thư|bi thu|học tập|hoc tap|kỷ luật|ky luat|trật tự|trat tu|thủ quỹ|thu quy/.test(r)||!!(groupViewer.isToTruong&&groupViewer.toSo);
+      return r==='admin'||/^(loptruong|bithu|lopphohoctap|lopphokyluat|loppholaodong|lopphovannghe|thuquy)$/.test(r)||/lớp trưởng|lop truong|bí thư|bi thu|học tập|hoc tap|kỷ luật|ky luat|trật tự|trat tu|thủ quỹ|thu quy|lớp phó lao động|lop pho lao dong|lớp phó văn nghệ|lop pho van nghe/.test(r)||!!(groupViewer.isToTruong&&groupViewer.toSo);
     }
     function hrToday() { return new Date(Date.now()+7*3600000).toISOString().slice(0,10); }
     function hrDateText(d) { return d.split('-').reverse().join('/'); }
@@ -4577,7 +4581,7 @@ window.exportTKBAndNotesImages = async function() {
         hrData=res;hrEl('hrDate').value=res.period.start;hrEl('hrPeriod').textContent=hrPeriodText(res.period)+' • '+(res.access.group?'Tổ '+res.access.group:'Toàn lớp');
         hrEl('hrStatus').textContent=res.closedAt?'Tuần đã chốt • '+new Date(res.closedAt).toLocaleString('vi-VN',{timeZone:'Asia/Ho_Chi_Minh'}):'Đã tải dữ liệu';hrEl('hrStatsNote').textContent=(res.closedAt?(res.access.admin?'Số liệu cố định lúc chốt. ':'Thống kê hiện tại; báo cáo tuần đã khóa. '):'')+hrStatsNote;
         hrEl('hrStats').innerHTML=hrStatsLines(res.stats).map(([k,v])=>`<div class="border bg-slate-50 rounded-lg p-2"><div class="text-slate-500">${hrEscape(k)}</div><div class="font-extrabold text-sm text-slate-800">${hrEscape(v)}</div></div>`).join('');
-        renderHrTiming(res.timingStudents);
+        if (!res.access.activityOnly) renderHrTiming(res.timingStudents);
         renderHrPrevious(res);
         if(res.access.admin){hrEl('hrSupportPanel').classList.remove('hidden');window.renderHrSupport();}
         const own=res.reports.find(r=>r.author_id===res.author);const editable=!res.closedAt&&(!own||['draft','returned'].includes(own.status));
